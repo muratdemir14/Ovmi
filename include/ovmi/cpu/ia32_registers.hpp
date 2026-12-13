@@ -1,6 +1,9 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <stdexcept>
+#include "ovmi/memory/memory.hpp"
 namespace ovmi {
 enum class Ia32Segment : unsigned { ES=0, CS=1, SS=2, DS=3, FS=4, GS=5 };
 struct DescriptorTableRegister { std::uint16_t limit=0; std::uint32_t base=0; };
@@ -62,5 +65,16 @@ inline Ia32SegmentDescriptor decode_ia32_segment_descriptor(const std::array<std
 inline bool ia32_selector_within_table(Ia32Selector s,std::uint16_t table_limit) noexcept {
  if(s.index()==0U) return true;
  return (s.index()*8U+7U)<=table_limit;
+}
+\n
+inline std::optional<Ia32SegmentDescriptor> read_ia32_gdt_descriptor(const Memory& memory,DescriptorTableRegister gdtr,Ia32Selector selector) {
+ if(selector.index()==0U) return std::nullopt;
+ if(selector.uses_ldt()) throw std::invalid_argument("LDT selector requires a loaded LDTR");
+ if(!ia32_selector_within_table(selector,gdtr.limit)) throw std::out_of_range("GDT selector exceeds GDTR limit");
+ const std::uint64_t address=static_cast<std::uint64_t>(gdtr.base)+static_cast<std::uint64_t>(selector.index())*8U;
+ if(!memory.contains(address,8U)) throw std::out_of_range("GDT descriptor lies outside guest memory");
+ std::array<std::uint8_t,8> raw{};
+ for(unsigned i=0;i<8U;++i) raw[i]=memory.read8(address+i);
+ return decode_ia32_segment_descriptor(raw);
 }
 \n} // namespace ovmi
