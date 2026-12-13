@@ -18,6 +18,7 @@ void test_ia32_ring3_interrupt_stack_switch_and_iret();
 void test_ia32_ring3_software_int_respects_gate_dpl();
 void test_ia32_ring3_software_int_dpl3_gate_roundtrip();
 void test_ia32_ring3_cannot_execute_mov_cr();
+void test_ia32_mov_byte_word_memory_operands();
 void test_ia32_paging32_translation_and_ad_bits();
 void test_ia32_paging32_user_supervisor_fault_and_cr2();
 void test_ia32_paging32_write_protect();
@@ -48,6 +49,7 @@ int main() {
         test_ia32_ring3_software_int_respects_gate_dpl();
         test_ia32_ring3_software_int_dpl3_gate_roundtrip();
         test_ia32_ring3_cannot_execute_mov_cr();
+        test_ia32_mov_byte_word_memory_operands();
         test_ia32_paging32_translation_and_ad_bits();
         test_ia32_paging32_user_supervisor_fault_and_cr2();
         test_ia32_paging32_write_protect();
