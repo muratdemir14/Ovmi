@@ -1,8 +1,8 @@
 # Ovmi
 
-Ovmi is an independent virtual-machine engine project targeting Windows hosts. Its design goal is to develop its own CPU execution, memory, storage, firmware, and device subsystems without using QEMU, VirtualBox, or VMware as a backend.
+Ovmi is an independent virtual-machine engine project targeting Windows hosts. Its goal is to build its own CPU execution, memory, firmware, storage, and device subsystems without using QEMU, VirtualBox, or VMware as a backend.
 
-**Development status:** Early prototype. Ovmi is not currently a complete x86 emulator and cannot boot Windows, Linux, ISO files, or boot sectors.
+**Development status: early engineering prototype.** Ovmi is not yet a complete x86 emulator and cannot currently boot Windows, Linux, or general-purpose ISO images.
 
 ## Implemented foundations
 - C++17 engine and CMake build.
@@ -10,8 +10,11 @@ Ovmi is an independent virtual-machine engine project targeting Windows hosts. I
 - Small educational instruction interpreter (not full x86/x86-64).
 - Raw sector disk image creation and read/write API.
 - I/O port mapping abstraction.
-- 80x25 VGA text buffer abstraction.
-- Unit tests and Windows/Ubuntu GitHub Actions CI.
+- 80x25 VGA text-buffer abstraction.
+- MBR-style boot-sector signature validation and loading to guest address 0x7C00.
+- Automated tests and Windows/Ubuntu GitHub Actions CI.
+
+The boot-sector loader is only a firmware bootstrap primitive. The current CPU does not yet execute general x86 real-mode boot code.
 
 ## Build
 Requires CMake 3.16+ and a C++17 compiler.
@@ -23,7 +26,7 @@ Requires CMake 3.16+ and a C++17 compiler.
 Run the executable with --help, --version, or --demo.
 
 ## Compatibility
-Windows 7 SP1 through Windows 11 are host compatibility targets, not verified support claims. Guest operating system support will be announced only after actual boot testing. See docs/BOOT_COMPATIBILITY.md.
+Windows 7 SP1 through Windows 11 are host compatibility targets, not verified support claims. No guest operating-system compatibility is currently certified. See docs/BOOT_COMPATIBILITY.md and docs/ROADMAP.md.
 
 ## Project layout
 - include/ovmi: public engine headers.
