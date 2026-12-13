@@ -149,3 +149,13 @@ Scope limits: this does not complete conforming-code-segment semantics or compre
 - Added a regression test proving Ring 3 cannot execute MOV CR0.
 
 Scope: this closes only the privileged instructions currently implemented by the execution core. The decoder still implements a limited instruction subset; full x86 privilege and exception semantics are not yet complete.
+
+## Initial 32-bit non-PAE paging foundation
+
+- Added `Ia32Paging32` with CR3 page-directory selection and two-level 4 KB page translation.
+- Enforces Present, User/Supervisor and Read/Write permissions, including supervisor write-protect behavior when CR0.WP is modeled as enabled.
+- Updates PDE/PTE Accessed bits and PTE Dirty bit.
+- Raises a typed page-fault exception containing the linear address and x86 page-fault error-code bits; the paging unit exposes the CR2-equivalent fault address.
+- Added tests for address translation, A/D bits, user access denial, write protection and fault state.
+
+Scope: this is a standalone translation unit. It is not yet wired into IA-32 instruction fetch, stack, or data-memory accesses; CPU-generated #PF delivery, CR0.PG/CR0.WP and CR3 instruction integration, TLB behavior, PSE/PAE and full reserved-bit rules remain future work.
