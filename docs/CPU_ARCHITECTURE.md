@@ -69,3 +69,13 @@ This is descriptor-format groundwork only. Descriptor lookup from guest memory, 
 
 - Added guest-memory GDT lookup using GDTR base/limit, including null-selector handling, rejection of LDT selectors until LDTR exists, and guest-memory bounds checks.
 - Added tests for descriptor lookup from guest RAM and invalid selector/table-limit handling.
+
+## Initial IA-32 Protected Mode implementation increment
+
+- Added a standalone protected-mode segment loader backed by guest-memory GDT descriptors.
+- CR0.PE controls whether protected-mode segment loads are permitted.
+- Added hidden segment-cache state (selector, base, effective limit, access and flags).
+- Added initial CS, SS and data-segment type/present/privilege checks, plus null-selector handling for data segments.
+- Added regression coverage for pre-PE rejection, code/data/stack segment loads, cache population, and null selector behavior.
+
+Scope limitation: this is the first protected-mode segment-loading slice, not a complete 32-bit protected-mode CPU. The existing real-mode interpreter is not yet transitioned into this IA-32 execution state. LGDT instruction decoding, far JMP/CALL transition, 32-bit instruction execution, IDT gates, exceptions, TSS and IRET privilege transitions remain outstanding.
