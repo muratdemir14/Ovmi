@@ -12,7 +12,7 @@ void test_ia32_paging32_translation_and_ad_bits(){
 }
 void test_ia32_paging32_user_supervisor_fault_and_cr2(){
  ovmi::Memory m(0x10000); ovmi::Ia32Paging32 p(m);
- p.set_cr3(0x1000); m.write32(0x1000,0x2003); m.write32(0x2000,0x3003); p.set_enabled(true);
+ p.set_cr3(0x1000); m.write32(0x1000,0x2003); m.write32(0x2004,0x3003); p.set_enabled(true);
  try{(void)p.translate(0x1000,false,true);throw std::runtime_error("User access to supervisor page was allowed");}
  catch(const ovmi::Ia32PageFault& f){if(f.linear_address!=0x1000||f.error_code!=5||p.cr2()!=0x1000)throw std::runtime_error("Incorrect user page-fault state");}
 }
