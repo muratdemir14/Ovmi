@@ -57,3 +57,26 @@ void test_ia32_idt_interrupt_and_iret_roundtrip() {
     if(cpu.registers().eip()!=0x222 || cpu.registers().segment(ovmi::Ia32Segment::CS)!=0x08 || cpu.registers().eflags()!=0x202 || cpu.registers().gpr(4)!=0x3000)
         throw std::runtime_error("IRET did not restore EIP/CS/EFLAGS/ESP");
 }
+void test_ia32_exception_error_code_delivery() {
+    ovmi::Memory memory(0x6000);
+    const std::uint8_t code[8]={0xFF,0xFF,0,0,0,0x9A,0xCF,0};
+    const std::uint8_t data[8]={0xFF,0xFF,0,0,0,0x92,0xCF,0};
+    for(unsigned i=0;i<8;++i){memory.write8(0x1008+i,code[i]);memory.write8(0x1010+i,data[i]);}
+    ovmi::Ia32ExecutionCore cpu(memory);
+    cpu.registers().set_gdtr({0x17,0x1000}); cpu.registers().set_control(0,1);
+    if(!cpu.load_protected_segment(ovmi::Ia32Segment::CS,0x08)||!cpu.load_protected_segment(ovmi::Ia32Segment::SS,0x10)) throw std::runtime_error(cpu.last_error());
+    cpu.registers().set_gpr(4,0x3000); cpu.registers().set_eip(0x456); cpu.registers().set_eflags(0x202);
+    const std::uint32_t gate=0x2000+13*8;
+    memory.write8(gate+0,0x00); memory.write8(gate+1,0x03);
+    memory.write8(gate+2,0x08); memory.write8(gate+3,0x00);
+    memory.write8(gate+4,0); memory.write8(gate+5,0x8E);
+    memory.write8(gate+6,0); memory.write8(gate+7,0);
+    cpu.registers().set_idtr({13*8+7,0x2000});
+    if(!cpu.deliver_exception(13,0x00001234)) throw std::runtime_error(cpu.last_error());
+    if(cpu.registers().gpr(4)!=0x2FF0 || memory.read32(0x2FF0)!=0x00001234)
+        throw std::runtime_error("Exception error code was not placed at the top of the interrupt frame");
+    cpu.registers().set_gpr(4,cpu.registers().gpr(4)+4U);
+    if(!cpu.return_from_interrupt()) throw std::runtime_error(cpu.last_error());
+    if(cpu.registers().eip()!=0x456 || cpu.registers().gpr(4)!=0x3000 || cpu.registers().eflags()!=0x202)
+        throw std::runtime_error("IRET did not restore state after error-code cleanup");
+}
