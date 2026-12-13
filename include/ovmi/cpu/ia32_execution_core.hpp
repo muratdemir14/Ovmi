@@ -213,18 +213,43 @@ private:
         const unsigned gate_type=access&0x0FU;
         if ((access&0x80U)==0 || (access&0x10U)!=0 || (gate_type!=0x0EU && gate_type!=0x0FU)) throw std::runtime_error("IDT entry is not a present 32-bit interrupt/trap gate");
         const std::uint32_t target=static_cast<std::uint32_t>(offset_low)|(static_cast<std::uint32_t>(offset_high)<<16U);
+        const unsigned old_cpl=current_cpl();
+        const auto target_descriptor=read_ia32_gdt_descriptor(memory_,regs_.gdtr(),Ia32Selector{selector});
+        if(!target_descriptor || !target_descriptor->executable() || !target_descriptor->present())
+            throw std::runtime_error("IDT target is not a present code segment");
+        const unsigned new_cpl=target_descriptor->dpl();
+        if(new_cpl>old_cpl) throw std::runtime_error("Interrupt gate cannot transfer to a less privileged code segment");
+        const auto old_ss=regs_.segment(Ia32Segment::SS);
+        const auto old_esp=regs_.gpr(4);
+        if(new_cpl<old_cpl) {
+            if(!tr_selector_) throw std::runtime_error("Privilege transition requires a loaded TR");
+            const auto new_esp=ring0_stack_pointer();
+            const auto new_ss=ring0_stack_segment();
+            if(!protected_.load_segment(Ia32Segment::SS,new_ss,new_cpl)) throw std::runtime_error(protected_.last_error());
+            regs_.set_gpr(4,new_esp);
+            push32(old_ss); push32(old_esp);
+        }
         push32(regs_.eflags()); push32(regs_.segment(Ia32Segment::CS)); push32(regs_.eip());
-        if (!protected_.load_segment(Ia32Segment::CS,selector,current_cpl())) throw std::runtime_error(protected_.last_error());
+        if (!protected_.load_segment(Ia32Segment::CS,static_cast<std::uint16_t>((selector&~3U)|new_cpl),new_cpl)) throw std::runtime_error(protected_.last_error());
         if (target>protected_.cache(Ia32Segment::CS).limit) throw std::out_of_range("IDT handler exceeds CS limit");
         regs_.set_eip(target); if (gate_type==0x0EU) regs_.set_eflags(regs_.eflags()&~(1U<<9U));
         if (error_code.has_value()) push32(*error_code);
     }
     void execute_iret() {
         if (!protected_.enabled()) throw std::runtime_error("IA-32 IRET currently requires Protected Mode");
+        const auto old_cpl=current_cpl();
         const auto new_eip=pop32(); const auto new_cs=static_cast<std::uint16_t>(pop32()); const auto new_flags=pop32();
-        if (!protected_.load_segment(Ia32Segment::CS,new_cs,current_cpl())) throw std::runtime_error(protected_.last_error());
+        const auto new_cpl=static_cast<unsigned>(new_cs&3U);
+        if(new_cpl<old_cpl) throw std::runtime_error("IRET cannot return to a more privileged level");
+        if (!protected_.load_segment(Ia32Segment::CS,new_cs,new_cpl)) throw std::runtime_error(protected_.last_error());
         if (new_eip>protected_.cache(Ia32Segment::CS).limit) throw std::out_of_range("IRET target exceeds CS limit");
         regs_.set_eip(new_eip); regs_.set_eflags(new_flags);
+        if(new_cpl>old_cpl) {
+            const auto outer_esp=pop32();
+            const auto outer_ss=static_cast<std::uint16_t>(pop32());
+            if(!protected_.load_segment(Ia32Segment::SS,outer_ss,new_cpl)) throw std::runtime_error(protected_.last_error());
+            regs_.set_gpr(4,outer_esp);
+        }
     }
     bool effective_operand32() const noexcept { return protected_.enabled() && code_default32() ? !operand32_ : operand32_; }
     unsigned current_cpl() const noexcept { return regs_.segment(Ia32Segment::CS) & 3U; }
