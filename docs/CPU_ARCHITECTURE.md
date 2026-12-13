@@ -100,3 +100,10 @@ This is a real, executable transition slice, not full IA-32 compatibility. The p
 - Added a round-trip regression test that checks gate dispatch, interrupt-frame layout, IF handling and IRET restoration.
 
 Scope limits: this increment does not implement privilege-level changes, TSS/alternate stacks, task gates, hardware PIC delivery, nested-fault escalation, or full architecturally precise exception/error-code behavior. IRET currently handles same-privilege returns only. The execution core remains a limited IA-32 instruction subset.
+## IA-32 exception error-code delivery increment
+
+- Added an explicit exception-delivery API that can attach a CPU-supplied 32-bit error code to the current-privilege interrupt frame.
+- Kept ordinary interrupt and software INT entry on the no-error-code path.
+- Added a regression test for #GP-style error-code frame placement and handler cleanup before IRET.
+
+Scope limits: exception vectors are currently delivered explicitly by the caller; the instruction decoder does not yet generate architecturally precise #DE/#UD/#GP/#PF exceptions automatically. Double-fault escalation, exception-specific error-code construction, privilege transitions, TSS stack switching, and hardware PIC IRQ delivery remain future work.
