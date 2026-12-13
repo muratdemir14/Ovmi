@@ -178,3 +178,11 @@ Limitations: ordinary data-memory ModR/M instructions are not implemented in thi
 - Register-to-register MOV behavior remains unchanged.
 
 Scope: this is an initial 32-bit MOV memory-operand subset. Address-size overrides, segment overrides, string operations and the broader x86 load/store instruction family remain unimplemented. Multi-byte stores are not transactional if a later byte faults; architectural restart/fault atomicity remains future work.
+
+## IA-32 byte/word MOV memory operands
+
+- Added MOV r/m8,r8 and MOV r8,r/m8 (opcodes 88/8A), including legacy high-byte register aliases AH/CH/DH/BH.
+- Added operand-size-aware MOV r/m16,r16 and MOV r16,r/m16 via 66h, while retaining the 32-bit forms.
+- Effective-address segment-limit validation now uses the selected operand width.
+- All memory bytes continue through paging translation individually, preserving per-page permission checks across boundaries.
+- Added a regression test covering byte stores/loads, high-byte registers, and 16-bit stores/loads.
