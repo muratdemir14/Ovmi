@@ -34,3 +34,19 @@ void test_ia32_gdt_memory_lookup(){
  bool rejected=false;try{(void)ovmi::read_ia32_gdt_descriptor(memory,gdtr,ovmi::Ia32Selector{0x18U});}catch(const std::out_of_range&){rejected=true;}
  if(!rejected)throw std::runtime_error("GDT limit violation was not rejected");
 }
+
+void test_ia32_protected_mode_segment_loading(){
+ ovmi::Memory memory(0x4000);
+ const std::uint8_t code[8]={0xFF,0xFF,0x00,0x00,0x00,0x9A,0xCF,0x00};
+ const std::uint8_t data[8]={0xFF,0xFF,0x00,0x00,0x00,0x92,0xCF,0x00};
+ for(unsigned i=0;i<8U;++i){memory.write8(0x1008U+i,code[i]);memory.write8(0x1010U+i,data[i]);}
+ ovmi::Ia32RegisterFile regs; regs.set_gdtr({0x17U,0x1000U});
+ ovmi::Ia32ProtectedMode pm(regs,memory);
+ if(pm.load_segment(ovmi::Ia32Segment::CS,0x08U,0U))throw std::runtime_error("Protected-mode segment load succeeded before PE");
+ pm.set_cr0(1U); if(!pm.enabled())throw std::runtime_error("CR0.PE did not enable protected mode");
+ if(!pm.load_segment(ovmi::Ia32Segment::CS,0x08U,0U))throw std::runtime_error(std::string("CS load failed: ")+pm.last_error());
+ if(!pm.load_segment(ovmi::Ia32Segment::DS,0x10U,0U)||!pm.load_segment(ovmi::Ia32Segment::SS,0x10U,0U))throw std::runtime_error(std::string("data/stack segment load failed: ")+pm.last_error());
+ if(!pm.cache(ovmi::Ia32Segment::CS).valid||pm.cache(ovmi::Ia32Segment::CS).base!=0U||pm.cache(ovmi::Ia32Segment::CS).limit!=0xFFFFFFFFU||regs.segment(ovmi::Ia32Segment::CS)!=0x08U)throw std::runtime_error("CS hidden cache state incorrect");
+ if(!pm.load_segment(ovmi::Ia32Segment::ES,0U,0U)||pm.cache(ovmi::Ia32Segment::ES).valid)throw std::runtime_error("Null data selector handling failed");
+ if(pm.load_segment(ovmi::Ia32Segment::SS,0U,0U))throw std::runtime_error("Null SS selector must be rejected");
+}
