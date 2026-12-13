@@ -57,3 +57,11 @@ See [ROADMAP.md](ROADMAP.md) for the full CPU, firmware, device and guest-boot s
 - Added regression tests for register aliasing/system-state storage and the new real-mode instructions.
 
 This is architectural groundwork only: the IA-32 register file is not yet connected to instruction execution, descriptor checks, protected-mode transitions, paging, or hardware exception delivery.
+
+## Protected-mode groundwork increment
+
+- Added `Ia32Selector` helpers for selector index, TI (GDT/LDT selection), and RPL extraction.
+- Added an 8-byte IA-32 segment descriptor decoder for base, effective limit, access byte, DPL, present, executable/readable-writable type bits, granularity, and default operand-size flag.
+- Added a GDT/LDT table-limit bounds helper and regression tests for descriptor decoding, selector fields, and bounds.
+
+This is descriptor-format groundwork only. Descriptor lookup from guest memory, privilege validation, hidden segment caches, LGDT/LIDT execution, far control transfers, IDT gates, exception delivery, and the CR0.PE mode transition remain future work. Protected Mode is not yet implemented.
