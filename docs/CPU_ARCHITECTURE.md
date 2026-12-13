@@ -79,3 +79,14 @@ This is descriptor-format groundwork only. Descriptor lookup from guest memory, 
 - Added regression coverage for pre-PE rejection, code/data/stack segment loads, cache population, and null selector behavior.
 
 Scope limitation: this is the first protected-mode segment-loading slice, not a complete 32-bit protected-mode CPU. The existing real-mode interpreter is not yet transitioned into this IA-32 execution state. LGDT instruction decoding, far JMP/CALL transition, 32-bit instruction execution, IDT gates, exceptions, TSS and IRET privilege transitions remain outstanding.
+
+## IA-32 transition and execution increment
+
+- Added `Ia32ExecutionCore` as a separate execution path so the existing 16-bit `RealModeCpu` remains unchanged.
+- Implemented real-mode `LGDT m` (`0F 01 /2`) for the 16-bit direct-memory addressing form.
+- Implemented `MOV r32, CR0` and `MOV CR0, r32` for register-form CR0 transfers, plus accumulator OR-immediate for setting PE.
+- Implemented the far JMP transition path (`EA`) that resolves and loads the protected-mode CS descriptor/cache after CR0.PE is set.
+- Added a small 32-bit protected-mode instruction subset: `MOV r32, imm32`, `INC r32`, `ADD EAX, imm32`, register-register `MOV`, `NOP`, and `HLT`.
+- Added an end-to-end regression test that executes LGDT, sets CR0.PE, performs a far jump into a flat 32-bit code segment, executes 32-bit instructions, and halts.
+
+This is a real, executable transition slice, not full IA-32 compatibility. The current core intentionally faults on unsupported opcodes and addressing forms. Remaining major work includes full ModR/M/SIB memory addressing, protected-mode data/stack segment setup and checks, IDT gates and exception delivery, IRET, privilege transitions/TSS, and then paging.
