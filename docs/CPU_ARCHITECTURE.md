@@ -49,3 +49,11 @@ Add long-mode enablement, 64-bit registers and decoding, canonical-address valid
 - ATA/ATAPI devices expose hardware register/packet behavior through the I/O bus and access disk-image storage through a separate interface.
 
 See [ROADMAP.md](ROADMAP.md) for the full CPU, firmware, device and guest-boot sequence.
+
+## Latest implementation increment
+
+- Added an IA-32 architectural register-state foundation in `include/ovmi/cpu/ia32_registers.hpp`: 32-bit GPR storage with 16-bit and legacy 8-bit aliases, EIP/EFLAGS, segment selectors, CR0-CR4 storage, GDTR and IDTR state.
+- Extended the real-mode interpreter with immediate arithmetic group opcodes 80h/81h/83h (ADD, OR, ADC, SBB, AND, SUB, XOR, CMP) and accumulator moffs loads/stores A0h-A3h.
+- Added regression tests for register aliasing/system-state storage and the new real-mode instructions.
+
+This is architectural groundwork only: the IA-32 register file is not yet connected to instruction execution, descriptor checks, protected-mode transitions, paging, or hardware exception delivery.
