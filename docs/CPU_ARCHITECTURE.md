@@ -90,3 +90,13 @@ Scope limitation: this is the first protected-mode segment-loading slice, not a 
 - Added an end-to-end regression test that executes LGDT, sets CR0.PE, performs a far jump into a flat 32-bit code segment, executes 32-bit instructions, and halts.
 
 This is a real, executable transition slice, not full IA-32 compatibility. The protected code-segment default-size check is derived from the cached descriptor flags. The current core intentionally faults on unsupported opcodes and addressing forms. Remaining major work includes full ModR/M/SIB memory addressing, protected-mode data/stack segment setup and checks, IDT gates and exception delivery, IRET, privilege transitions/TSS, and then paging.
+
+## IA-32 IDT, interrupt delivery and IRET increment
+
+- Added IDTR-backed 8-byte IDT gate lookup with table-limit and guest-memory bounds checks.
+- Added present/type validation for 32-bit interrupt gates (type 0xE) and trap gates (type 0xF).
+- Added protected-mode interrupt entry: push EFLAGS, CS and EIP to the current SS:ESP stack, load handler CS:EIP, and clear IF for interrupt gates.
+- Added 32-bit IRET restoration of EIP, CS and EFLAGS from the current stack.
+- Added a round-trip regression test that checks gate dispatch, interrupt-frame layout, IF handling and IRET restoration.
+
+Scope limits: this increment does not implement privilege-level changes, TSS/alternate stacks, task gates, hardware PIC delivery, nested-fault escalation, or full architecturally precise exception/error-code behavior. IRET currently handles same-privilege returns only. The execution core remains a limited IA-32 instruction subset.
