@@ -9,6 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(ovmi_core
     src/core/machine.cpp
     src/cpu/cpu.cpp
+    src/cpu/real_mode_cpu.cpp
     src/memory/memory.cpp
     src/storage/disk_image.cpp
     src/devices/port_bus.cpp
@@ -33,6 +34,7 @@ if(OVMI_BUILD_TESTS)
     add_executable(ovmi_tests
         tests/test_main.cpp
         tests/test_cpu.cpp
+        tests/test_real_mode_cpu.cpp
         tests/test_memory.cpp
         tests/test_devices.cpp
         tests/test_storage.cpp
