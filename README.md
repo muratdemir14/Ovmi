@@ -7,7 +7,8 @@ Ovmi is an independent virtual-machine engine project targeting Windows hosts. I
 ## Implemented foundations
 - C++17 engine and CMake build.
 - Bounded guest RAM.
-- Small educational instruction interpreter (not full x86/x86-64).
+- Separate initial 16-bit x86 real-mode interpreter with segment:offset translation, 16-bit register/flag state, ModR/M memory forms, stack, conditional branches, software interrupt vector dispatch/IRET, segment-register moves, byte operations, and REP MOVS support for the currently implemented subset.
+- The original small 32-bit demonstration interpreter remains separate; neither core is a complete x86/x86-64 CPU.
 - Raw sector disk image creation and read/write API.
 - I/O port mapping abstraction.
 - 80x25 VGA text-buffer abstraction.
