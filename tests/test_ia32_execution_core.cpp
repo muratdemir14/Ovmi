@@ -226,6 +226,7 @@ void test_ia32_mov_byte_word_memory_operands() {
     cpu.registers().set_gpr8(7,0);
     cpu.step();
     if(cpu.registers().gpr8(7)!=0xD4) throw std::runtime_error("MOV r8,r/m8 failed");
+    cpu.registers().set_gpr8(7,0xC3);
     cpu.step();
     if(memory.read8(0x3000)!=0xD4 || memory.read8(0x3001)!=0xC3) throw std::runtime_error("MOV r/m16,r16 failed");
     cpu.registers().set_gpr16(1,0);
