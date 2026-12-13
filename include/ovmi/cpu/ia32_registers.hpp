@@ -78,7 +78,7 @@ inline std::optional<Ia32SegmentDescriptor> read_ia32_gdt_descriptor(const Memor
  for(unsigned i=0;i<8U;++i) raw[i]=memory.read8(address+i);
  return decode_ia32_segment_descriptor(raw);
 }
-\nstruct Ia32SegmentCache {
+struct Ia32SegmentCache {
  std::uint16_t selector=0; std::uint32_t base=0,limit=0; std::uint8_t access=0,flags=0; bool valid=false;
 };
 class Ia32ProtectedMode {
