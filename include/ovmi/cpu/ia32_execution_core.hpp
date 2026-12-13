@@ -54,7 +54,7 @@ public:
             // Accumulator OR immediate is useful to set CR0.PE during the
             // architecturally ordered real-mode transition.
             if (op == 0x0D && !protected_.enabled()) {
-                const std::uint32_t imm = operand32_ ? fetch32() : fetch16();
+                const std::uint32_t imm = effective_operand32() ? fetch32() : fetch16();
                 if (operand32_) regs_.set_gpr(0, regs_.gpr(0) | imm);
                 else regs_.set_gpr16(0, static_cast<std::uint16_t>(regs_.gpr16(0) | imm));
                 return;
@@ -62,7 +62,7 @@ public:
 
             if (protected_.enabled() && code_default32()) {
                 if (op >= 0xB8 && op <= 0xBF) {
-                    regs_.set_gpr(op - 0xB8, operand32_ ? fetch32() : fetch16());
+                    regs_.set_gpr(op - 0xB8, effective_operand32() ? fetch32() : fetch16());
                     return;
                 }
                 if (op >= 0x40 && op <= 0x47) {
@@ -73,7 +73,7 @@ public:
                     return;
                 }
                 if (op == 0x05) {
-                    const auto imm = operand32_ ? fetch32() : fetch16();
+                    const auto imm = effective_operand32() ? fetch32() : fetch16();
                     const auto old = regs_.gpr(0);
                     regs_.set_gpr(0, old + imm);
                     update_add_flags(old, imm, regs_.gpr(0));
@@ -150,7 +150,7 @@ private:
     void execute_far_jump() {
         std::uint32_t offset;
         std::uint16_t selector;
-        if (operand32_) { offset = fetch32(); selector = fetch16(); }
+        if (effective_operand32()) { offset = fetch32(); selector = fetch16(); }
         else { offset = fetch16(); selector = fetch16(); }
         if (protected_.enabled()) {
             if (!protected_.load_segment(Ia32Segment::CS, selector, current_cpl()))
@@ -196,6 +196,7 @@ private:
         if (new_eip>protected_.cache(Ia32Segment::CS).limit) throw std::out_of_range("IRET target exceeds CS limit");
         regs_.set_eip(new_eip); regs_.set_eflags(new_flags);
     }
+    bool effective_operand32() const noexcept { return protected_.enabled() && code_default32() ? !operand32_ : operand32_; }
     unsigned current_cpl() const noexcept { return regs_.segment(Ia32Segment::CS) & 3U; }
     bool code_default32() const noexcept { return protected_.cache(Ia32Segment::CS).valid && ((protected_.cache(Ia32Segment::CS).flags & 4U) != 0U); }
     void update_add_flags(std::uint32_t a, std::uint32_t b, std::uint32_t result) noexcept {
