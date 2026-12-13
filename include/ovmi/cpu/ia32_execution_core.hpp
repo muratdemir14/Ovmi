@@ -118,6 +118,9 @@ public:
                 }
             }
             throw std::runtime_error("Unsupported opcode in IA-32 execution core");
+        } catch (const Ia32PageFault& fault) {
+            try { enter_interrupt(14U, fault.error_code, false); }
+            catch (const std::exception& delivery_error) { error_ = delivery_error.what(); }
         } catch (const std::exception& e) {
             error_ = e.what();
         }
