@@ -132,3 +132,18 @@ void test_ia32_ring3_interrupt_stack_switch_and_iret() {
     if(!cpu.return_from_interrupt()) throw std::runtime_error(cpu.last_error());
     if((cpu.registers().segment(ovmi::Ia32Segment::CS)&3U)!=3||cpu.registers().segment(ovmi::Ia32Segment::SS)!=0x23||cpu.registers().gpr(4)!=0x9000||cpu.registers().eip()!=0x456) throw std::runtime_error("IRET did not restore Ring 3 state");
 }
+
+void test_ia32_ring3_software_int_respects_gate_dpl() {
+    ovmi::Memory memory(0x8000); ovmi::Ia32ExecutionCore cpu(memory);
+    cpu.registers().set_gdtr({0x27,0x1000}); cpu.registers().set_control(0,1);
+    auto desc=[&](unsigned i,std::uint8_t access) { const auto a=0x1000U+i*8U; memory.write8(a,0xFF); memory.write8(a+1,0xFF); memory.write8(a+2,0); memory.write8(a+3,0); memory.write8(a+4,0); memory.write8(a+5,access); memory.write8(a+6,0xCF); memory.write8(a+7,0); };
+    desc(1,0x9A); desc(2,0x92); desc(3,0xFA); desc(4,0xF2);
+    if(!cpu.load_protected_segment(ovmi::Ia32Segment::CS,0x1B,3)||!cpu.load_protected_segment(ovmi::Ia32Segment::SS,0x23,3)) throw std::runtime_error(cpu.last_error());
+    memory.write8(0x100,0xCD); memory.write8(0x101,0x20);
+    const std::uint32_t gate=0x2000+0x20*8;
+    memory.write8(gate,0); memory.write8(gate+1,3); memory.write8(gate+2,8); memory.write8(gate+3,0);
+    memory.write8(gate+4,0); memory.write8(gate+5,0x8E); memory.write8(gate+6,0); memory.write8(gate+7,0);
+    cpu.registers().set_idtr({0x20*8+7,0x2000}); cpu.registers().set_eip(0x100);
+    cpu.step();
+    if(cpu.last_error().find("Software INT denied by IDT gate DPL")==std::string::npos) throw std::runtime_error("Ring 3 software INT was not rejected by a DPL 0 gate");
+}
