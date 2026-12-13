@@ -1,54 +1,56 @@
 # Ovmi
 
-**Ovmi**, arka planda QEMU, VirtualBox veya VMware çalıştırmaya dayanmayan; kendi sanal makine motorunu geliştirmeyi hedefleyen bağımsız bir masaüstü sanallaştırma projesidir.
+**Ovmi** is an independent desktop virtual machine project built around its own software execution engine. It does not use QEMU, VirtualBox, or VMware as a backend.
 
-> **Geliştirme durumu:** Proje başlangıç aşamasındadır. Henüz çalışan bir sanallaştırma motoru veya ISO başlatma desteği sunulmamaktadır.
+> **Status:** Early development. The repository now contains a C++17/CMake foundation, bounded guest memory, a small CPU instruction interpreter, a demo, and initial tests. It is not yet a complete x86-64 emulator, hypervisor, or bootable virtual machine. ISO boot and guest OS support are not implemented.
 
-## Hedefler
+## Current prototype
 
-- x86-64 bilgisayarlar için kendi sanallaştırma ve emülasyon altyapısını geliştirmek.
-- İlk aşamada yazılımsal CPU emülasyonu ve temel sanal donanım bileşenleri oluşturmak.
-- İlerleyen aşamalarda uygun donanımlarda Intel VT-x / AMD-V hızlandırmasını araştırmak.
-- Sanal makineleri, diskleri ve aygıtları Ovmi'nin kendi bileşenleriyle yönetmek.
-- Eski bilgisayarlarda da çalışabilecek ölçülü kaynak kullanımı hedeflemek.
+- C++17 core with CMake build configuration.
+- Byte-addressable guest RAM with bounds checking.
+- Initial instruction interpreter: NOP, HLT, MOV r32/immediate, ADD EAX/immediate, SUB EAX/immediate, short JMP, JZ, and JNZ.
+- Minimal machine lifecycle wrapper.
+- Command-line demo and dependency-free tests.
+- GitHub Actions build/test workflow for Windows and Ubuntu.
 
-## Hedef Windows sürümleri
+## Build
 
-İlk masaüstü uygulaması için Windows 7 SP1 (64-bit) – Windows 11 (64-bit) aralığı hedeflenmektedir. Bu, tüm sürümlerin şu anda test edildiği veya çalıştığının garanti edildiği anlamına gelmez. Uyumluluk her Windows sürümünde ayrı ayrı doğrulanacaktır.
+Requirements: CMake 3.16+ and a C++17 compiler.
 
-Başlangıçta donanım hızlandırması zorunlu olmayacaktır. Yazılımsal emülasyon temel geliştirme yolu olacaktır; performans ve konuk işletim sistemi desteği test sonuçlarına göre belirlenecektir.
+```sh
+cmake -S . -B build -DOVMI_BUILD_TESTS=ON
+cmake --build build --config Release --parallel 2
+ctest --test-dir build -C Release --output-on-failure
+```
 
-## Planlanan bileşenler
+Run `ovmi --help`, `ovmi --version`, or `ovmi --demo`.
 
-- **Ovmi Manager:** Sanal makineleri oluşturma ve yönetme arayüzü.
-- **Ovmi Core:** Makine yaşam döngüsü ve bileşen koordinasyonu.
-- **Ovmi CPU:** x86-64 yazılımsal komut yürütme altyapısı.
-- **Ovmi Memory:** Sanal bellek ve adres alanı yönetimi.
-- **Ovmi Storage:** Sanal disk altyapısı.
-- **Ovmi Devices:** Ekran, klavye, fare ve diğer sanal aygıtlar.
+See [docs/BUILDING.md](docs/BUILDING.md) for details.
 
-Bunlar planlanan modüllerdir; henüz tamamlanmış özellikler değildir.
+## Project structure
 
-## Yol haritası
+- `include/ovmi/` — public headers for core, CPU, memory, and planned modules.
+- `src/` — implementation of the engine.
+- `tests/` — CPU and memory tests.
+- `config/` — sample machine configuration.
+- `docs/` — architecture, build instructions, and roadmap.
+- `scripts/` — helper build scripts.
+- `.github/workflows/` — continuous integration.
 
-- [ ] Derleme altyapısı ve temel proje iskeleti.
-- [ ] Günlükleme, hata raporlama ve otomatik test altyapısı.
-- [ ] x86-64 CPU için ilk yazılımsal komut yürütme prototipi.
-- [ ] Bellek adresleme ve sanal RAM yönetimi.
-- [ ] Temel sanal aygıt modeli.
-- [ ] Önyükleme zinciri ve ISO'dan başlatma prototipi.
-- [ ] Sanal disk ve makine yapılandırma biçimi.
-- [ ] Masaüstü yöneticisinin motorla bütünleştirilmesi.
-- [ ] Windows sürümleri ve farklı donanımlarda uyumluluk testleri.
+## Planned direction
 
-## Geliştirme ilkeleri
+Ovmi aims to grow into an independent x86-64 virtual machine platform with its own CPU execution, memory, storage, device, firmware, and desktop manager components. Hardware virtualization (Intel VT-x / AMD-V) may be researched later; the initial development path is software-based.
 
-1. Sanallaştırma motoru Ovmi projesinin kendi kodundan oluşacaktır.
-2. Harici bir sanallaştırma uygulaması arka planda çalıştırılmayacaktır.
-3. Tamamlanmamış özellikler destekleniyor gibi gösterilmeyecektir.
-4. CPU, bellek, depolama, aygıtlar ve arayüz modüler geliştirilecektir.
-5. Uyumluluk iddiaları gerçek test sonuçlarına dayanacaktır.
+Windows 7 SP1 (64-bit) through Windows 11 (64-bit) is a compatibility target, not a claim of verified support. Each host version and hardware configuration must be tested separately.
 
-## Lisans
+## Development principles
 
-MIT lisansı. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakın.
+1. No external hypervisor application as a backend.
+2. Keep the engine independent from the desktop UI.
+3. Make unsupported instructions and invalid memory accesses explicit.
+4. Add tests with every new instruction or subsystem.
+5. Never present roadmap items as completed features.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
