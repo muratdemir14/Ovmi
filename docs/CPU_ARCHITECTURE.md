@@ -140,3 +140,12 @@ Limitations: successful Ring 3 software INT to DPL 3 gates, full conforming-segm
 - Retained the negative test proving that Ring 3 cannot invoke a DPL 0 gate with software INT.
 
 Scope limits: this does not complete conforming-code-segment semantics or comprehensive CPL/DPL/RPL checks for all instructions and descriptor types.
+
+## Ring 3 privileged-instruction checks
+
+- HLT now rejects execution when Protected Mode is active and CPL is not zero.
+- LGDT now requires CPL 0 in Protected Mode.
+- MOV to/from control registers now requires CPL 0 in Protected Mode.
+- Added a regression test proving Ring 3 cannot execute MOV CR0.
+
+Scope: this closes only the privileged instructions currently implemented by the execution core. The decoder still implements a limited instruction subset; full x86 privilege and exception semantics are not yet complete.
