@@ -9,6 +9,7 @@ void test_real_mode_interrupt_vector_and_iret();
 void test_ia32_register_aliasing_and_control_state();
 void test_ia32_gdt_descriptor_decode();
 void test_ia32_gdt_memory_lookup();
+void test_ia32_protected_mode_segment_loading();
 void test_real_mode_group1_immediate_and_moffs();
 void test_memory_read_write();
 void test_memory_bounds();
@@ -27,6 +28,7 @@ int main() {
         test_ia32_register_aliasing_and_control_state();
         test_ia32_gdt_descriptor_decode();
         test_ia32_gdt_memory_lookup();
+        test_ia32_protected_mode_segment_loading();
         test_real_mode_group1_immediate_and_moffs();
         test_memory_read_write();
         test_memory_bounds();
