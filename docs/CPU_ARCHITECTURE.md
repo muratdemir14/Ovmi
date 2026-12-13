@@ -125,3 +125,11 @@ Scope limits: this increment does not yet perform CPL transitions, interrupt-gat
 - Added a regression test for a Ring 3 to Ring 0 interrupt entry and Ring 0 to Ring 3 IRET round trip.
 
 Limitations: this is an initial same-task privilege-transition slice, not complete x86 protection. Software INT gate DPL checks, conforming-code edge cases, full descriptor accessed-bit semantics, fault-atomic delivery, privilege-aware instruction checks, SYSENTER/SYSEXIT, task gates, and full exception escalation remain unimplemented. Do not treat this as a secure isolation boundary yet.
+
+## Software INT gate privilege checks
+
+- Software INT instruction delivery now checks the IDT gate DPL against the current CPL before entering the handler.
+- Hardware/external interrupt delivery and explicitly injected exception delivery remain separate paths and do not use the software-INT gate DPL check.
+- Added a Ring 3 regression test proving that INT to a DPL 0 gate is rejected.
+
+Limitations: successful Ring 3 software INT to DPL 3 gates, full conforming-segment rules, and comprehensive descriptor privilege validation remain to be implemented.
