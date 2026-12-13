@@ -1,6 +1,7 @@
 #pragma once
 #include "ovmi/cpu/ia32_registers.hpp"
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -19,7 +20,9 @@ public:
     const std::string& last_error() const noexcept { return error_; }
     const Ia32SegmentCache& segment_cache(Ia32Segment s) const noexcept { return protected_.cache(s); }
     bool load_protected_segment(Ia32Segment s, std::uint16_t selector, unsigned cpl=0) { return protected_.load_segment(s, selector, cpl); }
-    bool deliver_interrupt(std::uint8_t vector) { try { enter_interrupt(vector); error_.clear(); return true; } catch (const std::exception& e) { error_=e.what(); return false; } }
+    bool deliver_interrupt(std::uint8_t vector) { try { enter_interrupt(vector, std::nullopt); error_.clear(); return true; } catch (const std::exception& e) { error_=e.what(); return false; } }
+    bool deliver_exception(std::uint8_t vector, std::uint32_t error_code) { try { enter_interrupt(vector, error_code); error_.clear(); return true; } catch (const std::exception& e) { error_=e.what(); return false; } }
+    bool deliver_exception_without_error_code(std::uint8_t vector) { try { enter_interrupt(vector, std::nullopt); error_.clear(); return true; } catch (const std::exception& e) { error_=e.what(); return false; } }
     bool return_from_interrupt() { try { execute_iret(); error_.clear(); return true; } catch (const std::exception& e) { error_=e.what(); return false; } }
 
     void reset_real_mode(std::uint16_t cs = 0, std::uint16_t ip = 0x7C00) noexcept {
@@ -40,7 +43,7 @@ public:
             if (op == 0x90) return;
             if (op == 0xF4) { halted_ = true; return; }
             if (op == 0xCF) { execute_iret(); return; }
-            if (op == 0xCD) { enter_interrupt(fetch8()); return; }
+            if (op == 0xCD) { enter_interrupt(fetch8(), std::nullopt); return; }
 
             if (op == 0x0F) {
                 const auto second = fetch8();
@@ -172,7 +175,7 @@ private:
     }
     void push32(std::uint32_t value) { auto sp=regs_.gpr(4)-4U; memory_.write32(stack_linear(sp,4),value); regs_.set_gpr(4,sp); }
     std::uint32_t pop32() { auto sp=regs_.gpr(4); auto v=memory_.read32(stack_linear(sp,4)); regs_.set_gpr(4,sp+4U); return v; }
-    void enter_interrupt(std::uint8_t vector) {
+    void enter_interrupt(std::uint8_t vector, std::optional<std::uint32_t> error_code) {
         if (!protected_.enabled()) throw std::runtime_error("Protected-mode IDT delivery requested while PE=0");
         const auto& idtr=regs_.idtr(); const std::uint32_t off=static_cast<std::uint32_t>(vector)*8U;
         if (off+7U>idtr.limit) throw std::out_of_range("IDT vector exceeds IDTR limit");
@@ -188,6 +191,7 @@ private:
         if (!protected_.load_segment(Ia32Segment::CS,selector,current_cpl())) throw std::runtime_error(protected_.last_error());
         if (target>protected_.cache(Ia32Segment::CS).limit) throw std::out_of_range("IDT handler exceeds CS limit");
         regs_.set_eip(target); if (gate_type==0x0EU) regs_.set_eflags(regs_.eflags()&~(1U<<9U));
+        if (error_code.has_value()) push32(*error_code);
     }
     void execute_iret() {
         if (!protected_.enabled()) throw std::runtime_error("IA-32 IRET currently requires Protected Mode");
