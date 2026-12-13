@@ -116,3 +116,12 @@ Scope limits: exception vectors are currently delivered explicitly by the caller
 - Added a regression test for descriptor validation, busy-bit update, and SS0:ESP0 reads.
 
 Scope limits: this increment does not yet perform CPL transitions, interrupt-gate privilege checks, stack switching, or IRET outer-privilege returns. It is TSS/TR groundwork, not complete Ring 0–3 support.
+
+## Initial Ring 3 to Ring 0 privilege-transition slice
+
+- Interrupt delivery now inspects the target code descriptor privilege level.
+- On an inward privilege transition, the execution core obtains SS0:ESP0 from the loaded 32-bit TSS, loads the ring-0 stack segment, and saves the previous SS:ESP together with EFLAGS, CS and EIP.
+- IRET now recognizes an outer-privilege return and restores the saved ESP:SS after restoring EIP:CS:EFLAGS.
+- Added a regression test for a Ring 3 to Ring 0 interrupt entry and Ring 0 to Ring 3 IRET round trip.
+
+Limitations: this is an initial same-task privilege-transition slice, not complete x86 protection. Software INT gate DPL checks, conforming-code edge cases, full descriptor accessed-bit semantics, fault-atomic delivery, privilege-aware instruction checks, SYSENTER/SYSEXIT, task gates, and full exception escalation remain unimplemented. Do not treat this as a secure isolation boundary yet.
