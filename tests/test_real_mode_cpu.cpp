@@ -17,3 +17,10 @@ void test_real_mode_interrupt_vector_and_iret(){
  ovmi::RealModeCpu cpu(m);cpu.reset();cpu.run(16);
  if(cpu.state()!=ovmi::RealModeState::Halted||cpu.registers().ip!=0x7C03||cpu.registers().sp!=0xFFFE)throw std::runtime_error("Real-mode INT/IRET test failed");
 }
+
+void test_real_mode_group1_immediate_and_moffs(){
+ ovmi::Memory m(1024*1024);const std::uint8_t c[]={0xB8,0x10,0x00,0x83,0xC0,0x05,0xA3,0x00,0x90,0xA1,0x00,0x90,0x3D,0x15,0x00,0xF4};
+ for(std::size_t i=0;i<sizeof(c);++i)m.write8(0x7C00+i,c[i]);
+ ovmi::RealModeCpu cpu(m);cpu.reset();cpu.run(32);
+ if(cpu.state()!=ovmi::RealModeState::Halted||cpu.registers().ax!=0x15||!cpu.registers().zero||m.read8(0x9000)!=0x15||m.read8(0x9001)!=0x00)throw std::runtime_error("Real-mode immediate group/moffs test failed");
+}
