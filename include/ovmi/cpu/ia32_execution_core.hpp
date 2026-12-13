@@ -67,7 +67,7 @@ public:
             std::uint8_t op = fetch8();
             if (op == 0x66) { operand32_ = true; op = fetch8(); }
             if (op == 0x90) return;
-            if (op == 0xF4) { halted_ = true; return; }
+            if (op == 0xF4) { if(protected_.enabled() && current_cpl()!=0U) throw std::runtime_error("HLT requires CPL 0"); halted_ = true; return; }
             if (op == 0xCF) { execute_iret(); return; }
             if (op == 0xCD) { enter_interrupt(fetch8(), std::nullopt, true); return; }
 
@@ -147,6 +147,7 @@ private:
     std::uint32_t fetch32() { const auto a=fetch16(); return static_cast<std::uint32_t>(a) | (static_cast<std::uint32_t>(fetch16()) << 16U); }
 
     void execute_group_0f01() {
+        if(protected_.enabled() && current_cpl()!=0U) throw std::runtime_error("LGDT requires CPL 0");
         const auto m = fetch8();
         const unsigned mod = m >> 6U, ext = (m >> 3U) & 7U, rm = m & 7U;
         if (ext != 2U || mod == 3U) throw std::runtime_error("Only memory LGDT (0F 01 /2) is implemented");
@@ -169,6 +170,7 @@ private:
     }
 
     void execute_control_move(std::uint8_t opcode) {
+        if(protected_.enabled() && current_cpl()!=0U) throw std::runtime_error("MOV CR requires CPL 0");
         const auto m = fetch8();
         if ((m >> 6U) != 3U || ((m >> 3U) & 7U) != 0U) throw std::runtime_error("Only MOV to/from CR0 with a GPR is implemented");
         const unsigned gpr = m & 7U;
