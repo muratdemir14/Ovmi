@@ -46,6 +46,15 @@ public:
 
             if (op == 0xEA) { execute_far_jump(); return; }
 
+            // Accumulator OR immediate is useful to set CR0.PE during the
+            // architecturally ordered real-mode transition.
+            if (op == 0x0D && !protected_.enabled()) {
+                const std::uint32_t imm = operand32_ ? fetch32() : fetch16();
+                if (operand32_) regs_.set_gpr(0, regs_.gpr(0) | imm);
+                else regs_.set_gpr16(0, static_cast<std::uint16_t>(regs_.gpr16(0) | imm));
+                return;
+            }
+
             if (protected_.enabled() && code_default32()) {
                 if (op >= 0xB8 && op <= 0xBF) {
                     regs_.set_gpr(op - 0xB8, operand32_ ? fetch32() : fetch16());
