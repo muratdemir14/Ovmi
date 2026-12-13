@@ -139,7 +139,9 @@ private:
             address = (static_cast<std::uint64_t>(cs) << 4U) + (regs_.eip() & 0xFFFFU);
         }
         if (!memory_.contains(address, 1)) throw std::out_of_range("Instruction fetch outside guest memory");
-        const auto value = memory_.read8(address);
+        const auto physical = paging_.translate(static_cast<std::uint32_t>(address), false, current_cpl()==3U);
+        if (!memory_.contains(physical,1)) throw std::out_of_range("Paged instruction fetch outside guest memory");
+        const auto value = memory_.read8(physical);
         regs_.set_eip(protected_.enabled() ? regs_.eip() + 1U : (regs_.eip() + 1U) & 0xFFFFU);
         return value;
     }
@@ -199,7 +201,9 @@ private:
         if (!ss.valid || offset > ss.limit || length-1U > ss.limit-offset) throw std::out_of_range("SS limit violation or invalid stack cache");
         const std::uint64_t address=static_cast<std::uint64_t>(ss.base)+offset;
         if (!memory_.contains(address,length)) throw std::out_of_range("Stack access outside guest memory");
-        return static_cast<std::uint32_t>(address);
+        const auto physical=paging_.translate(static_cast<std::uint32_t>(address),false,current_cpl()==3U);
+        if (!memory_.contains(physical,length)) throw std::out_of_range("Paged stack access outside guest memory");
+        return physical;
     }
     void push32(std::uint32_t value) { auto sp=regs_.gpr(4)-4U; memory_.write32(stack_linear(sp,4),value); regs_.set_gpr(4,sp); }
     std::uint32_t pop32() { auto sp=regs_.gpr(4); auto v=memory_.read32(stack_linear(sp,4)); regs_.set_gpr(4,sp+4U); return v; }
