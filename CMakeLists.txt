@@ -1,8 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
-project(Ovmi VERSION 0.2.0 LANGUAGES CXX)
+project(Ovmi VERSION 0.3.0 LANGUAGES CXX)
 
 option(OVMI_BUILD_TESTS "Build Ovmi tests" ON)
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -14,6 +13,7 @@ add_library(ovmi_core
     src/storage/disk_image.cpp
     src/devices/port_bus.cpp
     src/devices/vga_text.cpp
+    src/firmware/boot_sector.cpp
 )
 target_include_directories(ovmi_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
@@ -36,6 +36,7 @@ if(OVMI_BUILD_TESTS)
         tests/test_memory.cpp
         tests/test_devices.cpp
         tests/test_storage.cpp
+        tests/test_boot.cpp
     )
     target_link_libraries(ovmi_tests PRIVATE ovmi_core)
     add_test(NAME ovmi_tests COMMAND ovmi_tests)
