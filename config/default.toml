@@ -1,0 +1,12 @@
+# Ovmi early prototype configuration
+[machine]
+name = "Ovmi Test Machine"
+architecture = "x86_64"
+ram_mib = 64
+
+[cpu]
+execution_mode = "software-interpreter"
+instruction_limit = 1000000
+
+[storage]
+# Virtual storage is not implemented yet.
