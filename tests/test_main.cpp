@@ -7,6 +7,7 @@ void test_memory_bounds();
 void test_port_bus();
 void test_vga_text();
 void test_disk_image();
+void test_boot_sector_loader();
 int main() {
     try {
         test_cpu_mov_add_hlt();
@@ -16,6 +17,7 @@ int main() {
         test_port_bus();
         test_vga_text();
         test_disk_image();
+        test_boot_sector_loader();
     } catch (const std::exception& e) {
         std::cerr << "[FAIL] " << e.what() << '\n';
         return 1;
