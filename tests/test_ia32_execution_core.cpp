@@ -80,3 +80,27 @@ void test_ia32_exception_error_code_delivery() {
     if(cpu.registers().eip()!=0x456 || cpu.registers().gpr(4)!=0x3000 || cpu.registers().eflags()!=0x202)
         throw std::runtime_error("IRET did not restore state after error-code cleanup");
 }
+void test_ia32_task_register_loads_32bit_tss() {
+    ovmi::Memory memory(0x8000);
+    ovmi::Ia32ExecutionCore cpu(memory);
+    cpu.registers().set_gdtr({0x1F,0x1000});
+    cpu.registers().set_control(0,1);
+
+    // GDT entry 3: available 32-bit TSS, base=0x3000, limit=0x67.
+    const std::uint32_t descriptor = 0x1018;
+    memory.write8(descriptor+0,0x67); memory.write8(descriptor+1,0x00);
+    memory.write8(descriptor+2,0x00); memory.write8(descriptor+3,0x30);
+    memory.write8(descriptor+4,0x00); memory.write8(descriptor+5,0x89);
+    memory.write8(descriptor+6,0x00); memory.write8(descriptor+7,0x00);
+
+    // 32-bit TSS ring-0 stack fields: ESP0 at +4, SS0 at +8.
+    memory.write32(0x3004,0x7000);
+    memory.write32(0x3008,0x0010);
+
+    if (!cpu.load_task_register(0x18)) throw std::runtime_error(cpu.last_error());
+    if (cpu.task_register_selector()!=0x18) throw std::runtime_error("TR selector was not retained");
+    if (cpu.ring0_stack_pointer()!=0x7000 || cpu.ring0_stack_segment()!=0x10)
+        throw std::runtime_error("TSS SS0:ESP0 fields were not read correctly");
+    if (memory.read8(descriptor+5)!=0x8B)
+        throw std::runtime_error("LTR did not mark the TSS descriptor busy");
+}
