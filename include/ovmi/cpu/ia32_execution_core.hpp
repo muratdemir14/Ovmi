@@ -111,10 +111,16 @@ public:
                 }
                 if (op == 0x89 || op == 0x8B) {
                     const auto modrm = fetch8();
-                    if ((modrm >> 6U) != 3U) throw std::runtime_error("Memory ModR/M form not yet implemented in IA-32 core");
+                    const unsigned mod = modrm >> 6U;
                     const unsigned reg = (modrm >> 3U) & 7U, rm = modrm & 7U;
-                    if (op == 0x89) regs_.set_gpr(rm, regs_.gpr(reg));
-                    else regs_.set_gpr(reg, regs_.gpr(rm));
+                    if (mod == 3U) {
+                        if (op == 0x89) regs_.set_gpr(rm, regs_.gpr(reg));
+                        else regs_.set_gpr(reg, regs_.gpr(rm));
+                    } else {
+                        const auto linear = decode_modrm_address(modrm);
+                        if (op == 0x89) write_linear32(linear, regs_.gpr(reg));
+                        else regs_.set_gpr(reg, read_linear32(linear));
+                    }
                     return;
                 }
             }
@@ -150,6 +156,42 @@ private:
     }
     std::uint16_t fetch16() { const auto a=fetch8(); return static_cast<std::uint16_t>(a | (static_cast<std::uint16_t>(fetch8()) << 8U)); }
     std::uint32_t fetch32() { const auto a=fetch16(); return static_cast<std::uint32_t>(a) | (static_cast<std::uint32_t>(fetch16()) << 16U); }
+
+    std::uint32_t decode_modrm_address(std::uint8_t modrm) {
+        const unsigned mod=modrm>>6U, rm=modrm&7U;
+        std::uint32_t offset=0; bool uses_stack_segment=false;
+        if(rm==4U) {
+            const auto sib=fetch8(); const unsigned scale=sib>>6U, index=(sib>>3U)&7U, base=sib&7U;
+            if(index!=4U) offset+=regs_.gpr(index) << scale;
+            if(mod==0U && base==5U) offset+=fetch32();
+            else { offset+=regs_.gpr(base); uses_stack_segment=(base==4U||base==5U); }
+        } else if(mod==0U && rm==5U) offset=fetch32();
+        else { offset=regs_.gpr(rm); uses_stack_segment=(rm==4U||rm==5U); }
+        if(mod==1U) offset+=static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int8_t>(fetch8())));
+        else if(mod==2U) offset+=fetch32();
+        const auto segment=uses_stack_segment?Ia32Segment::SS:Ia32Segment::DS;
+        const auto& cache=protected_.cache(segment);
+        if(!cache.valid || offset>cache.limit || 3U>cache.limit-offset) throw std::out_of_range("Data segment limit violation");
+        const std::uint64_t linear=static_cast<std::uint64_t>(cache.base)+offset;
+        if(linear>0xFFFFFFFFULL) throw std::out_of_range("Linear address overflow");
+        return static_cast<std::uint32_t>(linear);
+    }
+    std::uint32_t read_linear32(std::uint32_t linear) {
+        std::uint32_t value=0;
+        for(unsigned i=0;i<4;++i) {
+            const auto physical=paging_.translate(linear+i,false,current_cpl()==3U);
+            if(!memory_.contains(physical,1)) throw std::out_of_range("Paged data read outside guest memory");
+            value|=static_cast<std::uint32_t>(memory_.read8(physical))<<(i*8U);
+        }
+        return value;
+    }
+    void write_linear32(std::uint32_t linear,std::uint32_t value) {
+        for(unsigned i=0;i<4;++i) {
+            const auto physical=paging_.translate(linear+i,true,current_cpl()==3U);
+            if(!memory_.contains(physical,1)) throw std::out_of_range("Paged data write outside guest memory");
+            memory_.write8(physical,static_cast<std::uint8_t>(value>>(i*8U)));
+        }
+    }
 
     void execute_group_0f01() {
         if(protected_.enabled() && current_cpl()!=0U) throw std::runtime_error("LGDT requires CPL 0");
