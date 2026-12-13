@@ -1,9 +1,51 @@
-# CPU architecture status
+# CPU architecture status and implementation plan
 
-Ovmi contains a legacy 32-bit demonstration interpreter and a separate initial 16-bit x86 real-mode interpreter (RealModeCpu). The real-mode core models 16-bit general and segment registers, IP, individual FLAGS state, 20-bit physical address translation with A20 disabled, 16-bit ModR/M effective-address forms, arithmetic flags, conditional branches, stack operations, IRET/PUSHF/POPF, and an injectable software-interrupt callback.
+## Current implementation
 
-Supported instruction subset: NOP, HLT, CLI, STI, CLD, STD, MOV immediate to 8/16-bit registers, INC/DEC 16-bit registers, PUSH/POP general registers, short conditional jumps, short/near/far JMP, INT callback, IRET, PUSHF/POPF, accumulator immediate ADD/SUB/CMP, and selected 16-bit MOV/XOR/ADD/CMP register-memory forms, byte MOV/XOR forms, segment-register PUSH/POP and MOV, and REP MOVSB/MOVSW.
+Ovmi currently contains:
+- A legacy 32-bit demonstration interpreter.
+- A separate initial 16-bit x86 real-mode interpreter named `RealModeCpu`.
 
-This is not a complete 8086/80186/80286/80386 implementation. Prefix support currently covers segment overrides only. Operand/address-size overrides, REP/string instructions, complete opcode groups, hardware interrupts, privilege transitions, protected mode, paging, and long mode remain unsupported. Many boot sectors will still fail on unsupported instructions or missing BIOS services.
+The real-mode core models 16-bit general and segment registers, IP, individual FLAGS state, 20-bit physical address translation with A20 disabled, 16-bit ModR/M effective-address forms, arithmetic flags, conditional branches, stack operations, IRET/PUSHF/POPF, and an injectable software-interrupt callback.
 
-Unsupported instructions fault explicitly. The memory object must cover translated physical addresses. BIOS services are supplied by a future firmware implementation; the callback is only an integration point.
+The currently implemented real-mode instruction subset includes NOP, HLT, CLI, STI, CLD, STD, MOV immediate to 8/16-bit registers, INC/DEC 16-bit registers, PUSH/POP general registers, short conditional jumps, short/near/far JMP, INT callback/vector dispatch, IRET, PUSHF/POPF, accumulator immediate ADD/SUB/CMP, selected 16-bit MOV/XOR/ADD/CMP register-memory forms, byte MOV/XOR forms, segment-register PUSH/POP and MOV, and REP MOVSB/MOVSW.
+
+This is an early subset, not a complete 8086 implementation. It does not yet provide full 80186/80386 coverage, complete BIOS services, hardware PIC/PIT/ATA/ATAPI devices, protected mode, paging, or x86-64 long mode. The current CPU cannot boot general-purpose operating-system images.
+
+## Required CPU architecture progression
+
+### 1. Broader 8086 and 80386 instruction support
+- Complete the 8086 base instruction set and opcode groups.
+- Add 80186 additions as a separately tested compatibility profile.
+- Add 80386 32-bit registers and 32-bit operand/address-size prefixes.
+- Implement complete ModR/M and SIB decoding, string instructions, repeat prefixes, and architectural exception behavior.
+- Keep unsupported instructions explicit; never silently treat an unknown opcode as a NOP.
+
+### 2. 32-bit IA-32 Protected Mode
+Protected Mode is a required, standalone milestone between real mode and paging/Long Mode. It must not be skipped.
+
+Required architectural state and behavior:
+- EAX, EBX, ECX, EDX, ESI, EDI, EBP, ESP, EIP and EFLAGS.
+- CR0, CR2, CR3 and the required CR4 state.
+- GDTR, IDTR, LDTR and TR.
+- GDT/LDT descriptors, selectors, segment caches and descriptor validation.
+- CPL/DPL/RPL privilege checks and protected control transfers.
+- IDT interrupt/trap gates, CPU exceptions, error codes and IRET.
+- TSS-based privilege stack switching and task-state foundations.
+- Correct real-mode to protected-mode transition behavior.
+
+### 3. Paging
+Implement 32-bit non-PAE paging first, including page-directory/page-table walks, permissions, accessed/dirty bits, CR2 updates, and #PF delivery. Add PSE and PAE only after the base implementation is tested. Then extend the memory translation layer for x86-64 page tables.
+
+### 4. x86-64 Long Mode
+Add long-mode enablement, 64-bit registers and decoding, canonical-address validation, four-level page tables, compatibility mode, CPUID/MSR behavior, and the required system instructions. Long Mode depends on working protected mode and paging.
+
+## Separation of concerns
+
+- CPU execution owns instruction decoding, architectural registers, flags, exceptions and privilege transitions.
+- The memory subsystem owns guest physical memory and address translation interfaces.
+- The interrupt controllers own IRQ prioritization and delivery requests; the CPU decides whether and how to accept them.
+- Firmware owns BIOS/UEFI interfaces and boot handoff.
+- ATA/ATAPI devices expose hardware register/packet behavior through the I/O bus and access disk-image storage through a separate interface.
+
+See [ROADMAP.md](ROADMAP.md) for the full CPU, firmware, device and guest-boot sequence.
