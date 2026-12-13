@@ -6,6 +6,7 @@ void test_real_mode_mov_add_branch_hlt();
 void test_real_mode_stack();
 void test_real_mode_segments_and_rep_movsb();
 void test_real_mode_interrupt_vector_and_iret();
+void test_ia32_register_aliasing_and_control_state();
 void test_memory_read_write();
 void test_memory_bounds();
 void test_port_bus();
@@ -20,6 +21,7 @@ int main() {
         test_real_mode_stack();
         test_real_mode_segments_and_rep_movsb();
         test_real_mode_interrupt_vector_and_iret();
+        test_ia32_register_aliasing_and_control_state();
         test_memory_read_write();
         test_memory_bounds();
         test_port_bus();
