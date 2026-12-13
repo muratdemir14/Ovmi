@@ -1,4 +1,5 @@
 #include "ovmi/cpu/ia32_registers.hpp"
+#include "ovmi/memory/memory.hpp"
 #include <stdexcept>
 void test_ia32_register_aliasing_and_control_state(){
  ovmi::Ia32RegisterFile r; r.set_gpr(0,0x12345678U);
@@ -21,4 +22,15 @@ void test_ia32_gdt_descriptor_decode(){
  const ovmi::Ia32Selector ldt_user{0x0FU};
  if(!ldt_user.uses_ldt()||ldt_user.rpl()!=3U||!ovmi::ia32_selector_within_table(ovmi::Ia32Selector{0},0U))
   throw std::runtime_error("IA-32 LDT selector or null selector check failed");
+}
+
+void test_ia32_gdt_memory_lookup(){
+ ovmi::Memory memory(0x4000);const std::uint8_t raw[8]={0xFF,0xFF,0x00,0x50,0x34,0x9A,0xCF,0x12};
+ for(unsigned i=0;i<8U;++i)memory.write8(0x1010U+i,raw[i]);
+ const ovmi::DescriptorTableRegister gdtr{0x17U,0x1000U};
+ const auto found=ovmi::read_ia32_gdt_descriptor(memory,gdtr,ovmi::Ia32Selector{0x10U});
+ if(!found||found->base!=0x12345000U||found->limit!=0xFFFFFFFFU)throw std::runtime_error("GDT guest-memory lookup failed");
+ if(ovmi::read_ia32_gdt_descriptor(memory,gdtr,ovmi::Ia32Selector{0}).has_value())throw std::runtime_error("Null GDT selector must not resolve to a descriptor");
+ bool rejected=false;try{(void)ovmi::read_ia32_gdt_descriptor(memory,gdtr,ovmi::Ia32Selector{0x18U});}catch(const std::out_of_range&){rejected=true;}
+ if(!rejected)throw std::runtime_error("GDT limit violation was not rejected");
 }
