@@ -133,3 +133,10 @@ Limitations: this is an initial same-task privilege-transition slice, not comple
 - Added a Ring 3 regression test proving that INT to a DPL 0 gate is rejected.
 
 Limitations: successful Ring 3 software INT to DPL 3 gates, full conforming-segment rules, and comprehensive descriptor privilege validation remain to be implemented.
+## Ring 3 software INT to DPL 3 gate
+
+- Added a successful Ring 3 software INT path through a DPL 3 IDT interrupt gate.
+- Added a same-privilege IRET round-trip regression test covering EIP, CS, SS, ESP, and EFLAGS restoration.
+- Retained the negative test proving that Ring 3 cannot invoke a DPL 0 gate with software INT.
+
+Scope limits: this does not complete conforming-code-segment semantics or comprehensive CPL/DPL/RPL checks for all instructions and descriptor types.
