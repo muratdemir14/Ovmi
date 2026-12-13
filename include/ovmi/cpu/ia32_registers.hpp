@@ -32,4 +32,35 @@ private:
  std::uint32_t eip_=0, eflags_=2;
  DescriptorTableRegister gdtr_{}, idtr_{};
 };
-} // namespace ovmi
+
+struct Ia32Selector {
+ std::uint16_t value=0;
+ unsigned index() const noexcept { return value >> 3U; }
+ bool uses_ldt() const noexcept { return (value & 4U)!=0; }
+ unsigned rpl() const noexcept { return value & 3U; }
+};
+struct Ia32SegmentDescriptor {
+ std::uint32_t base=0, limit=0;
+ std::uint8_t access=0, flags=0;
+ bool system() const noexcept { return (access & 0x10U)==0; }
+ unsigned type() const noexcept { return access & 0x0FU; }
+ unsigned dpl() const noexcept { return (access >> 5U)&3U; }
+ bool present() const noexcept { return (access & 0x80U)!=0; }
+ bool executable() const noexcept { return (type() & 8U)!=0; }
+ bool readable_or_writable() const noexcept { return (type() & 2U)!=0; }
+ bool granularity_4k() const noexcept { return (flags & 8U)!=0; }
+ bool default_32bit() const noexcept { return (flags & 4U)!=0; }
+};
+inline Ia32SegmentDescriptor decode_ia32_segment_descriptor(const std::array<std::uint8_t,8>& b) noexcept {
+ Ia32SegmentDescriptor d;
+ d.limit=static_cast<std::uint32_t>(b[0])|(static_cast<std::uint32_t>(b[1])<<8U)|((static_cast<std::uint32_t>(b[6])&0x0FU)<<16U);
+ d.base=static_cast<std::uint32_t>(b[2])|(static_cast<std::uint32_t>(b[3])<<8U)|(static_cast<std::uint32_t>(b[4])<<16U)|(static_cast<std::uint32_t>(b[7])<<24U);
+ d.access=b[5]; d.flags=static_cast<std::uint8_t>(b[6]>>4U);
+ if(d.granularity_4k()) d.limit=(d.limit<<12U)|0xFFFU;
+ return d;
+}
+inline bool ia32_selector_within_table(Ia32Selector s,std::uint16_t table_limit) noexcept {
+ if(s.index()==0U) return true;
+ return (s.index()*8U+7U)<=table_limit;
+}
+\n} // namespace ovmi
