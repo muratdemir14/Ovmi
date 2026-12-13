@@ -159,7 +159,7 @@ private:
     }
 
     unsigned current_cpl() const noexcept { return regs_.segment(Ia32Segment::CS) & 3U; }
-    bool code_default32() const noexcept { return protected_.cache(Ia32Segment::CS).valid && protected_.cache(Ia32Segment::CS).default_32bit(); }
+    bool code_default32() const noexcept { return protected_.cache(Ia32Segment::CS).valid && ((protected_.cache(Ia32Segment::CS).flags & 4U) != 0U); }
     void update_add_flags(std::uint32_t a, std::uint32_t b, std::uint32_t result) noexcept {
         auto f = regs_.eflags();
         f &= ~((1U<<0U)|(1U<<6U)|(1U<<7U)|(1U<<11U));
