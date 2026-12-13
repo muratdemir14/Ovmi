@@ -32,3 +32,28 @@ void test_ia32_real_to_protected_transition_and_32bit_execution() {
         throw std::runtime_error("32-bit protected-mode instruction execution failed");
     if (!cpu.last_error().empty()) throw std::runtime_error(cpu.last_error());
 }
+
+void test_ia32_idt_interrupt_and_iret_roundtrip() {
+    ovmi::Memory memory(0x5000);
+    const std::uint8_t code[8]={0xFF,0xFF,0,0,0,0x9A,0xCF,0};
+    const std::uint8_t data[8]={0xFF,0xFF,0,0,0,0x92,0xCF,0};
+    for(unsigned i=0;i<8;++i){memory.write8(0x1008+i,code[i]);memory.write8(0x1010+i,data[i]);}
+    ovmi::Ia32ExecutionCore cpu(memory);
+    cpu.registers().set_gdtr({0x17,0x1000});
+    cpu.registers().set_control(0,1);
+    if(!cpu.load_protected_segment(ovmi::Ia32Segment::CS,0x08)||!cpu.load_protected_segment(ovmi::Ia32Segment::SS,0x10)) throw std::runtime_error(cpu.last_error());
+    cpu.registers().set_gpr(4,0x3000); cpu.registers().set_eip(0x222); cpu.registers().set_eflags(0x202);
+    // Vector 0x20: present 32-bit interrupt gate, selector 0x08, offset 0x300.
+    const std::uint32_t gate=0x2000+0x20*8;
+    memory.write8(gate+0,0x00); memory.write8(gate+1,0x03);
+    memory.write8(gate+2,0x08); memory.write8(gate+3,0x00);
+    memory.write8(gate+4,0); memory.write8(gate+5,0x8E);
+    memory.write8(gate+6,0); memory.write8(gate+7,0);
+    cpu.registers().set_idtr({0x20*8+7,0x2000});
+    if(!cpu.deliver_interrupt(0x20)) throw std::runtime_error(cpu.last_error());
+    if(cpu.registers().eip()!=0x300 || (cpu.registers().eflags()&(1U<<9U))!=0) throw std::runtime_error("Interrupt gate did not transfer control/clear IF");
+    if(cpu.registers().gpr(4)!=0x2FF4) throw std::runtime_error("Interrupt frame stack size is incorrect");
+    if(!cpu.return_from_interrupt()) throw std::runtime_error(cpu.last_error());
+    if(cpu.registers().eip()!=0x222 || cpu.registers().segment(ovmi::Ia32Segment::CS)!=0x08 || cpu.registers().eflags()!=0x202 || cpu.registers().gpr(4)!=0x3000)
+        throw std::runtime_error("IRET did not restore EIP/CS/EFLAGS/ESP");
+}
