@@ -4,12 +4,18 @@ void test_cpu_mov_add_hlt();
 void test_cpu_unknown_opcode();
 void test_memory_read_write();
 void test_memory_bounds();
+void test_port_bus();
+void test_vga_text();
+void test_disk_image();
 int main() {
     try {
         test_cpu_mov_add_hlt();
         test_cpu_unknown_opcode();
         test_memory_read_write();
         test_memory_bounds();
+        test_port_bus();
+        test_vga_text();
+        test_disk_image();
     } catch (const std::exception& e) {
         std::cerr << "[FAIL] " << e.what() << '\n';
         return 1;
