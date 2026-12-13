@@ -65,3 +65,7 @@ This is architectural groundwork only: the IA-32 register file is not yet connec
 - Added a GDT/LDT table-limit bounds helper and regression tests for descriptor decoding, selector fields, and bounds.
 
 This is descriptor-format groundwork only. Descriptor lookup from guest memory, privilege validation, hidden segment caches, LGDT/LIDT execution, far control transfers, IDT gates, exception delivery, and the CR0.PE mode transition remain future work. Protected Mode is not yet implemented.
+
+
+- Added guest-memory GDT lookup using GDTR base/limit, including null-selector handling, rejection of LDT selectors until LDTR exists, and guest-memory bounds checks.
+- Added tests for descriptor lookup from guest RAM and invalid selector/table-limit handling.
