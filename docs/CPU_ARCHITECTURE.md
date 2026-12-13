@@ -169,3 +169,12 @@ Scope: this is a standalone translation unit. It is not yet wired into IA-32 ins
 - Translation faults raised during instruction fetch/stack access are routed to IDT vector 14 with the page-fault error code.
 
 Limitations: ordinary data-memory ModR/M instructions are not implemented in this execution subset, so there is no general data load/store path to translate yet. The current exception delivery path is an initial integration and does not yet model all fault-atomicity, nested-fault/double-fault, TLB, global-page, PSE, PAE or reserved-bit behaviors. CR2 is exposed by the paging unit; full architectural MOV-to-CR2 behavior is not implemented.
+
+## General IA-32 data-memory paging path (initial MOV subset)
+
+- Added 32-bit ModR/M effective-address decoding for register-indirect, displacement, and SIB forms used by MOV r/m32,r32 and MOV r32,r/m32.
+- Memory operands now use DS or SS according to the effective-address base and validate the segment limit.
+- 32-bit data reads/writes translate each byte through the paging unit, so page-boundary accesses are checked independently and writes request write permission.
+- Register-to-register MOV behavior remains unchanged.
+
+Scope: this is an initial 32-bit MOV memory-operand subset. Address-size overrides, segment overrides, string operations and the broader x86 load/store instruction family remain unimplemented. Multi-byte stores are not transactional if a later byte faults; architectural restart/fault atomicity remains future work.
