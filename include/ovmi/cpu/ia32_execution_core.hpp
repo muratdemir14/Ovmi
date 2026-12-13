@@ -1,0 +1,172 @@
+#pragma once
+#include "ovmi/cpu/ia32_registers.hpp"
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+
+namespace ovmi {
+
+// Small, independently testable IA-32 transition/execution core.
+// It deliberately implements a documented instruction subset, not a full x86 CPU.
+class Ia32ExecutionCore {
+public:
+    explicit Ia32ExecutionCore(Memory& memory) : memory_(memory), protected_(regs_, memory_) {}
+
+    Ia32RegisterFile& registers() noexcept { return regs_; }
+    const Ia32RegisterFile& registers() const noexcept { return regs_; }
+    bool protected_mode() const noexcept { return protected_.enabled(); }
+    bool halted() const noexcept { return halted_; }
+    const std::string& last_error() const noexcept { return error_; }
+    const Ia32SegmentCache& segment_cache(Ia32Segment s) const noexcept { return protected_.cache(s); }
+
+    void reset_real_mode(std::uint16_t cs = 0, std::uint16_t ip = 0x7C00) noexcept {
+        regs_.reset();
+        regs_.set_segment(Ia32Segment::CS, cs);
+        regs_.set_eip(ip);
+        halted_ = false;
+        error_.clear();
+        operand32_ = false;
+    }
+
+    void step() {
+        if (halted_ || !error_.empty()) return;
+        try {
+            operand32_ = false;
+            std::uint8_t op = fetch8();
+            if (op == 0x66) { operand32_ = true; op = fetch8(); }
+            if (op == 0x90) return;
+            if (op == 0xF4) { halted_ = true; return; }
+
+            if (op == 0x0F) {
+                const auto second = fetch8();
+                if (second == 0x01) { execute_group_0f01(); return; } // LGDT
+                if (second == 0x22 || second == 0x20) { execute_control_move(second); return; }
+                throw std::runtime_error("Unsupported 0F opcode in IA-32 core");
+            }
+
+            if (op == 0xEA) { execute_far_jump(); return; }
+
+            if (protected_.enabled() && code_default32()) {
+                if (op >= 0xB8 && op <= 0xBF) {
+                    regs_.set_gpr(op - 0xB8, operand32_ ? fetch32() : fetch16());
+                    return;
+                }
+                if (op >= 0x40 && op <= 0x47) {
+                    const unsigned r = op - 0x40;
+                    const auto old = regs_.gpr(r);
+                    regs_.set_gpr(r, old + 1U);
+                    update_add_flags(old, 1U, regs_.gpr(r));
+                    return;
+                }
+                if (op == 0x05) {
+                    const auto imm = operand32_ ? fetch32() : fetch16();
+                    const auto old = regs_.gpr(0);
+                    regs_.set_gpr(0, old + imm);
+                    update_add_flags(old, imm, regs_.gpr(0));
+                    return;
+                }
+                if (op == 0x89 || op == 0x8B) {
+                    const auto modrm = fetch8();
+                    if ((modrm >> 6U) != 3U) throw std::runtime_error("Memory ModR/M form not yet implemented in IA-32 core");
+                    const unsigned reg = (modrm >> 3U) & 7U, rm = modrm & 7U;
+                    if (op == 0x89) regs_.set_gpr(rm, regs_.gpr(reg));
+                    else regs_.set_gpr(reg, regs_.gpr(rm));
+                    return;
+                }
+            }
+            throw std::runtime_error("Unsupported opcode in IA-32 execution core");
+        } catch (const std::exception& e) {
+            error_ = e.what();
+        }
+    }
+
+    void run(std::uint64_t instruction_limit) {
+        for (std::uint64_t i = 0; i < instruction_limit && !halted_ && error_.empty(); ++i) step();
+    }
+
+private:
+    std::uint8_t fetch8() {
+        const auto cs = regs_.segment(Ia32Segment::CS);
+        std::uint64_t address;
+        if (protected_.enabled() && protected_.cache(Ia32Segment::CS).valid) {
+            const auto& c = protected_.cache(Ia32Segment::CS);
+            if (regs_.eip() > c.limit) throw std::out_of_range("CS limit exceeded");
+            address = static_cast<std::uint64_t>(c.base) + regs_.eip();
+        } else {
+            address = (static_cast<std::uint64_t>(cs) << 4U) + (regs_.eip() & 0xFFFFU);
+        }
+        if (!memory_.contains(address, 1)) throw std::out_of_range("Instruction fetch outside guest memory");
+        const auto value = memory_.read8(address);
+        regs_.set_eip(protected_.enabled() ? regs_.eip() + 1U : (regs_.eip() + 1U) & 0xFFFFU);
+        return value;
+    }
+    std::uint16_t fetch16() { const auto a=fetch8(); return static_cast<std::uint16_t>(a | (static_cast<std::uint16_t>(fetch8()) << 8U)); }
+    std::uint32_t fetch32() { const auto a=fetch16(); return static_cast<std::uint32_t>(a) | (static_cast<std::uint32_t>(fetch16()) << 16U); }
+
+    void execute_group_0f01() {
+        const auto m = fetch8();
+        const unsigned mod = m >> 6U, ext = (m >> 3U) & 7U, rm = m & 7U;
+        if (ext != 2U || mod == 3U) throw std::runtime_error("Only memory LGDT (0F 01 /2) is implemented");
+        std::uint64_t address = 0;
+        if (protected_.enabled()) {
+            if (mod == 0U && rm == 5U) address = fetch32();
+            else throw std::runtime_error("LGDT currently supports [disp32] in 32-bit address mode");
+        } else {
+            if (mod == 0U && rm == 6U) address = (static_cast<std::uint64_t>(regs_.segment(Ia32Segment::DS)) << 4U) + fetch16();
+            else throw std::runtime_error("LGDT currently supports [disp16] in real mode");
+        }
+        if (!memory_.contains(address, 6)) throw std::out_of_range("LGDT operand outside guest memory");
+        DescriptorTableRegister gdtr;
+        gdtr.limit = static_cast<std::uint16_t>(memory_.read8(address) | (static_cast<std::uint16_t>(memory_.read8(address+1)) << 8U));
+        gdtr.base = static_cast<std::uint32_t>(memory_.read8(address+2)) |
+                    (static_cast<std::uint32_t>(memory_.read8(address+3)) << 8U) |
+                    (static_cast<std::uint32_t>(memory_.read8(address+4)) << 16U) |
+                    (static_cast<std::uint32_t>(memory_.read8(address+5)) << 24U);
+        regs_.set_gdtr(gdtr);
+    }
+
+    void execute_control_move(std::uint8_t opcode) {
+        const auto m = fetch8();
+        if ((m >> 6U) != 3U || ((m >> 3U) & 7U) != 0U) throw std::runtime_error("Only MOV to/from CR0 with a GPR is implemented");
+        const unsigned gpr = m & 7U;
+        if (opcode == 0x22) protected_.set_cr0(regs_.gpr(gpr));
+        else regs_.set_gpr(gpr, regs_.control(0));
+    }
+
+    void execute_far_jump() {
+        std::uint32_t offset;
+        std::uint16_t selector;
+        if (operand32_) { offset = fetch32(); selector = fetch16(); }
+        else { offset = fetch16(); selector = fetch16(); }
+        if (protected_.enabled()) {
+            if (!protected_.load_segment(Ia32Segment::CS, selector, current_cpl()))
+                throw std::runtime_error(protected_.last_error());
+            const auto& cs = protected_.cache(Ia32Segment::CS);
+            regs_.set_eip(cs.flags & 4U ? offset : (offset & 0xFFFFU));
+        } else {
+            regs_.set_segment(Ia32Segment::CS, selector);
+            regs_.set_eip(offset & 0xFFFFU);
+        }
+    }
+
+    unsigned current_cpl() const noexcept { return regs_.segment(Ia32Segment::CS) & 3U; }
+    bool code_default32() const noexcept { return protected_.cache(Ia32Segment::CS).valid && protected_.cache(Ia32Segment::CS).default_32bit(); }
+    void update_add_flags(std::uint32_t a, std::uint32_t b, std::uint32_t result) noexcept {
+        auto f = regs_.eflags();
+        f &= ~((1U<<0U)|(1U<<6U)|(1U<<7U)|(1U<<11U));
+        if (result < a) f |= 1U;
+        if (result == 0) f |= 1U<<6U;
+        if (result & 0x80000000U) f |= 1U<<7U;
+        if ((~(a^b) & (a^result) & 0x80000000U) != 0) f |= 1U<<11U;
+        regs_.set_eflags(f);
+    }
+
+    Memory& memory_;
+    Ia32RegisterFile regs_{};
+    Ia32ProtectedMode protected_;
+    bool halted_ = false;
+    bool operand32_ = false;
+    std::string error_;
+};
+
+} // namespace ovmi
