@@ -12,6 +12,7 @@ void test_ia32_gdt_memory_lookup();
 void test_ia32_protected_mode_segment_loading();
 void test_ia32_real_to_protected_transition_and_32bit_execution();
 void test_ia32_idt_interrupt_and_iret_roundtrip();
+void test_ia32_exception_error_code_delivery();
 void test_real_mode_group1_immediate_and_moffs();
 void test_memory_read_write();
 void test_memory_bounds();
@@ -33,6 +34,7 @@ int main() {
         test_ia32_protected_mode_segment_loading();
         test_ia32_real_to_protected_transition_and_32bit_execution();
         test_ia32_idt_interrupt_and_iret_roundtrip();
+        test_ia32_exception_error_code_delivery();
         test_real_mode_group1_immediate_and_moffs();
         test_memory_read_write();
         test_memory_bounds();
