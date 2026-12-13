@@ -107,3 +107,12 @@ Scope limits: this increment does not implement privilege-level changes, TSS/alt
 - Added a regression test for #GP-style error-code frame placement and handler cleanup before IRET.
 
 Scope limits: exception vectors are currently delivered explicitly by the caller; the instruction decoder does not yet generate architecturally precise #DE/#UD/#GP/#PF exceptions automatically. Double-fault escalation, exception-specific error-code construction, privilege transitions, TSS stack switching, and hardware PIC IRQ delivery remain future work.
+## IA-32 Task Register and 32-bit TSS foundation
+
+- Added LTR-style task-register loading for an available 32-bit TSS descriptor from the GDT.
+- Validates non-null GDT selector, system descriptor type, present bit, minimum architectural TSS limit, and guest-memory bounds.
+- Marks the descriptor busy after a successful load and retains TR selector/base/limit.
+- Exposes the 32-bit TSS SS0 and ESP0 fields for the upcoming privilege-level stack-switch implementation.
+- Added a regression test for descriptor validation, busy-bit update, and SS0:ESP0 reads.
+
+Scope limits: this increment does not yet perform CPL transitions, interrupt-gate privilege checks, stack switching, or IRET outer-privilege returns. It is TSS/TR groundwork, not complete Ring 0–3 support.
