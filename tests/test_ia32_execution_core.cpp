@@ -198,3 +198,38 @@ void test_ia32_ring3_cannot_execute_mov_cr() {
     cpu.step();
     if(cpu.last_error().find("MOV CR requires CPL 0")==std::string::npos) throw std::runtime_error("Ring 3 MOV CR was not rejected");
 }
+
+void test_ia32_mov_byte_word_memory_operands() {
+    ovmi::Memory memory(0x10000);
+    ovmi::Ia32ExecutionCore cpu(memory);
+    cpu.registers().set_gdtr({0x17,0x1000});
+    auto desc=[&](unsigned i,std::uint8_t access) {
+        const auto a=0x1000U+i*8U;
+        memory.write8(a,0xFF); memory.write8(a+1,0xFF);
+        memory.write8(a+2,0); memory.write8(a+3,0); memory.write8(a+4,0);
+        memory.write8(a+5,access); memory.write8(a+6,0xCF); memory.write8(a+7,0);
+    };
+    desc(1,0x9A); desc(2,0x92);
+    cpu.registers().set_control(0,1);
+    if(!cpu.load_protected_segment(ovmi::Ia32Segment::CS,0x08) ||
+       !cpu.load_protected_segment(ovmi::Ia32Segment::DS,0x10) ||
+       !cpu.load_protected_segment(ovmi::Ia32Segment::SS,0x10))
+        throw std::runtime_error(cpu.last_error());
+    cpu.registers().set_gpr(0,0x3000);
+    cpu.registers().set_gpr(1,0xA1B2C3D4);
+    // MOV [EAX],BL; MOV BH,[EAX]; MOV [EAX],BX (operand-size 16); MOV CX,[EAX] (16).
+    const std::uint8_t code[]={0x88,0x18,0x8A,0x38,0x66,0x89,0x18,0x66,0x8B,0x08,0xF4};
+    for(unsigned i=0;i<sizeof(code);++i) memory.write8(0x200+i,code[i]);
+    cpu.registers().set_eip(0x200);
+    cpu.step();
+    if(memory.read8(0x3000)!=0xD4) throw std::runtime_error("MOV r/m8,r8 failed");
+    cpu.registers().set_gpr8(7,0);
+    cpu.step();
+    if(cpu.registers().gpr8(7)!=0xD4) throw std::runtime_error("MOV r8,r/m8 failed");
+    cpu.step();
+    if(memory.read8(0x3000)!=0xD4 || memory.read8(0x3001)!=0xC3) throw std::runtime_error("MOV r/m16,r16 failed");
+    cpu.registers().set_gpr16(1,0);
+    cpu.step();
+    if(cpu.registers().gpr16(1)!=0xC3D4) throw std::runtime_error("MOV r16,r/m16 failed");
+    if(!cpu.last_error().empty()) throw std::runtime_error(cpu.last_error());
+}
