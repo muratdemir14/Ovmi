@@ -2,7 +2,7 @@
 #include <stdexcept>
 
 void test_ia32_real_to_protected_transition_and_32bit_execution() {
-    ovmi::Memory memory(0x5000);
+    ovmi::Memory memory(0x10000);
     const std::uint8_t code[8] = {0xFF,0xFF,0x00,0x00,0x00,0x9A,0xCF,0x00};
     const std::uint8_t data[8] = {0xFF,0xFF,0x00,0x00,0x00,0x92,0xCF,0x00};
     for (unsigned i=0;i<8;++i) { memory.write8(0x1008+i,code[i]); memory.write8(0x1010+i,data[i]); }
