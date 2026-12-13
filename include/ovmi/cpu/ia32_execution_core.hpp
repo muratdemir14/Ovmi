@@ -24,6 +24,32 @@ public:
     bool deliver_exception(std::uint8_t vector, std::uint32_t error_code) { try { enter_interrupt(vector, error_code); error_.clear(); return true; } catch (const std::exception& e) { error_=e.what(); return false; } }
     bool deliver_exception_without_error_code(std::uint8_t vector) { try { enter_interrupt(vector, std::nullopt); error_.clear(); return true; } catch (const std::exception& e) { error_=e.what(); return false; } }
     bool return_from_interrupt() { try { execute_iret(); error_.clear(); return true; } catch (const std::exception& e) { error_=e.what(); return false; } }
+    bool load_task_register(std::uint16_t selector) {
+        try {
+            if (!protected_.enabled()) throw std::runtime_error("LTR requires Protected Mode");
+            Ia32Selector sel{selector};
+            if (sel.index() == 0U || sel.uses_ldt()) throw std::runtime_error("TR requires a non-null GDT selector");
+            auto descriptor = read_ia32_gdt_descriptor(memory_, regs_.gdtr(), sel);
+            if (!descriptor) throw std::runtime_error("Null TSS descriptor");
+            const auto& d = *descriptor;
+            if (!d.system() || (d.type() != 9U && d.type() != 11U))
+                throw std::runtime_error("LTR requires an available or busy 32-bit TSS descriptor");
+            if (!d.present()) throw std::runtime_error("TSS descriptor is not present");
+            if (d.limit < 0x67U) throw std::runtime_error("32-bit TSS limit is smaller than 0x67");
+            if (!memory_.contains(d.base, 0x68U)) throw std::out_of_range("TSS body outside guest memory");
+            tr_selector_ = selector;
+            tr_base_ = d.base;
+            tr_limit_ = d.limit;
+            // Loading TR marks an available TSS descriptor busy.
+            if (d.type() == 9U) memory_.write8(static_cast<std::uint64_t>(regs_.gdtr().base) + sel.index()*8U + 5U,
+                                               static_cast<std::uint8_t>(d.access | 2U));
+            error_.clear();
+            return true;
+        } catch (const std::exception& e) { error_ = e.what(); return false; }
+    }
+    std::uint16_t task_register_selector() const noexcept { return tr_selector_; }
+    std::uint32_t ring0_stack_pointer() const { if (!tr_selector_) throw std::runtime_error("TR is not loaded"); return memory_.read32(static_cast<std::uint64_t>(tr_base_) + 4U); }
+    std::uint16_t ring0_stack_segment() const { if (!tr_selector_) throw std::runtime_error("TR is not loaded"); return static_cast<std::uint16_t>(memory_.read32(static_cast<std::uint64_t>(tr_base_) + 8U)); }
 
     void reset_real_mode(std::uint16_t cs = 0, std::uint16_t ip = 0x7C00) noexcept {
         regs_.reset();
@@ -216,6 +242,8 @@ private:
     Memory& memory_;
     Ia32RegisterFile regs_{};
     Ia32ProtectedMode protected_;
+    std::uint16_t tr_selector_ = 0;
+    std::uint32_t tr_base_ = 0, tr_limit_ = 0;
     bool halted_ = false;
     bool operand32_ = false;
     std::string error_;
