@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include "ovmi/memory/memory.hpp"
 namespace ovmi {
 enum class Ia32Segment : unsigned { ES=0, CS=1, SS=2, DS=3, FS=4, GS=5 };
@@ -66,7 +67,7 @@ inline bool ia32_selector_within_table(Ia32Selector s,std::uint16_t table_limit)
  if(s.index()==0U) return true;
  return (s.index()*8U+7U)<=table_limit;
 }
-\n
+
 inline std::optional<Ia32SegmentDescriptor> read_ia32_gdt_descriptor(const Memory& memory,DescriptorTableRegister gdtr,Ia32Selector selector) {
  if(selector.index()==0U) return std::nullopt;
  if(selector.uses_ldt()) throw std::invalid_argument("LDT selector requires a loaded LDTR");
@@ -77,4 +78,34 @@ inline std::optional<Ia32SegmentDescriptor> read_ia32_gdt_descriptor(const Memor
  for(unsigned i=0;i<8U;++i) raw[i]=memory.read8(address+i);
  return decode_ia32_segment_descriptor(raw);
 }
-\n} // namespace ovmi
+\nstruct Ia32SegmentCache {
+ std::uint16_t selector=0; std::uint32_t base=0,limit=0; std::uint8_t access=0,flags=0; bool valid=false;
+};
+class Ia32ProtectedMode {
+public:
+ explicit Ia32ProtectedMode(Ia32RegisterFile& regs,const Memory& memory):regs_(regs),memory_(memory){}
+ bool enabled() const noexcept { return (regs_.control(0)&1U)!=0; }
+ void set_cr0(std::uint32_t value) noexcept { regs_.set_control(0,value); }
+ void load_gdtr(DescriptorTableRegister value) noexcept { regs_.set_gdtr(value); }
+ const Ia32SegmentCache& cache(Ia32Segment s) const noexcept { return caches_[static_cast<unsigned>(s)]; }
+ bool load_segment(Ia32Segment target,std::uint16_t selector,unsigned cpl) {
+  if(!enabled()) return fail("Protected Mode is not enabled");
+  Ia32Selector sel{selector};
+  if(sel.index()==0U){ if(target==Ia32Segment::CS||target==Ia32Segment::SS)return fail("Null selector is invalid for CS/SS"); caches_[static_cast<unsigned>(target)]={selector,0,0,0,0,false}; regs_.set_segment(target,selector); return true; }
+  if(sel.uses_ldt()) return fail("LDT selector requires LDTR support");
+  Ia32SegmentDescriptor d;
+  try { auto found=read_ia32_gdt_descriptor(memory_,regs_.gdtr(),sel); if(!found)return fail("Null GDT descriptor"); d=*found; } catch(const std::exception& e){ return fail(e.what()); }
+  if(d.system()) return fail("System descriptor cannot be loaded as a data/code segment");
+  if(!d.present()) return fail(target==Ia32Segment::SS?"Stack segment not present (#SS)":"Segment not present (#NP)");
+  const unsigned rpl=sel.rpl(), effective= cpl>rpl?cpl:rpl;
+  if(target==Ia32Segment::CS){ if(!d.executable())return fail("CS requires executable descriptor"); if(d.type()&4U){ if(d.dpl()>cpl)return fail("Conforming code privilege violation"); } else if(d.dpl()!=cpl||rpl>cpl)return fail("Non-conforming code privilege violation"); }
+  else if(target==Ia32Segment::SS){ if(d.executable()||!(d.type()&2U)||d.dpl()!=cpl||rpl!=cpl)return fail("Stack segment privilege/type violation"); }
+  else { if(d.executable()&&!(d.type()&2U))return fail("Execute-only code segment cannot be loaded as data"); if(!(d.type()&4U)&&d.dpl()<effective)return fail("Data segment privilege violation"); }
+  caches_[static_cast<unsigned>(target)]={selector,d.base,d.limit,d.access,d.flags,true}; regs_.set_segment(target,selector); error_.clear(); return true;
+ }
+ const std::string& last_error() const noexcept { return error_; }
+private:
+ bool fail(const char* message){error_=message;return false;} bool fail(const std::string& message){error_=message;return false;}
+ Ia32RegisterFile& regs_; const Memory& memory_; std::array<Ia32SegmentCache,6> caches_{}; std::string error_;
+};
+} // namespace ovmi
