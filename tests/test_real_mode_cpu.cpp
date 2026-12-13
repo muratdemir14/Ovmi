@@ -13,7 +13,7 @@ void test_real_mode_segments_and_rep_movsb(){
 }
 
 void test_real_mode_interrupt_vector_and_iret(){
- ovmi::Memory m(1024*1024);const std::uint8_t main_code[]={0xCD,0x10,0xF4};m.write8(0x7C00,main_code[0]);m.write8(0x7C01,main_code[1]);m.write8(0x7C02,main_code[2]);m.write16(0x40,0x8000);m.write16(0x42,0x0000);m.write8(0x8000,0xCF);
+ ovmi::Memory m(1024*1024);const std::uint8_t main_code[]={0xCD,0x10,0xF4};m.write8(0x7C00,main_code[0]);m.write8(0x7C01,main_code[1]);m.write8(0x7C02,main_code[2]);m.write8(0x40,0x00);m.write8(0x41,0x80);m.write8(0x42,0x00);m.write8(0x43,0x00);m.write8(0x8000,0xCF);
  ovmi::RealModeCpu cpu(m);cpu.reset();cpu.run(16);
  if(cpu.state()!=ovmi::RealModeState::Halted||cpu.registers().ip!=0x7C03||cpu.registers().sp!=0xFFFE)throw std::runtime_error("Real-mode INT/IRET test failed");
 }
