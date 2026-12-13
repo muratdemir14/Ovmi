@@ -42,9 +42,10 @@ void RealModeCpu::fail(const char*m)noexcept{state_=RealModeState::Faulted;error
 void RealModeCpu::step(){
  if(state_==RealModeState::Halted||state_==RealModeState::Faulted)return;state_=RealModeState::Running;
  try{
-  auto op=fetch8();std::uint16_t*seg_override=nullptr;
-  for(unsigned n=0;n<8;++n){if(op==0x26){seg_override=&r_.es;op=fetch8();}else if(op==0x2E){seg_override=&r_.cs;op=fetch8();}else if(op==0x36){seg_override=&r_.ss;op=fetch8();}else if(op==0x3E){seg_override=&r_.ds;op=fetch8();}else break;}
+  auto op=fetch8();std::uint16_t*seg_override=nullptr;bool repeat=false;
+  for(unsigned n=0;n<8;++n){if(op==0xF2||op==0xF3){repeat=true;op=fetch8();}else if(op==0x26){seg_override=&r_.es;op=fetch8();}else if(op==0x2E){seg_override=&r_.cs;op=fetch8();}else if(op==0x36){seg_override=&r_.ss;op=fetch8();}else if(op==0x3E){seg_override=&r_.ds;op=fetch8();}else break;}
   if(op==0x90)return;if(op==0xF4){state_=RealModeState::Halted;return;}
+  if(op==0xA4||op==0xA5){const unsigned width=op==0xA4?1U:2U;std::uint32_t count=repeat?r_.cx:1U;const auto delta=static_cast<std::int16_t>(r_.direction?-static_cast<int>(width):static_cast<int>(width));while(count--){auto src=physical_address(seg_override?*seg_override:r_.ds,r_.si);auto dst=physical_address(r_.es,r_.di);if(width==1)write8(dst,read8(src));else write16(dst,read16(src));r_.si=static_cast<std::uint16_t>(r_.si+delta);r_.di=static_cast<std::uint16_t>(r_.di+delta);if(repeat)--r_.cx;}return;}
   if(op==0xFA){r_.interrupt=false;return;}if(op==0xFB){r_.interrupt=true;return;}if(op==0xFC){r_.direction=false;return;}if(op==0xFD){r_.direction=true;return;}
   if(op>=0xB8&&op<=0xBF){reg16(op-0xB8)=fetch16();return;}if(op>=0xB0&&op<=0xB7){set_reg8(op-0xB0,fetch8());return;}
   if(op>=0x40&&op<=0x47){auto&v=reg16(op-0x40);bool c=r_.carry;auto a=v;v=static_cast<std::uint16_t>(v+1);set_add_flags(a,1,v,16);r_.carry=c;return;}
