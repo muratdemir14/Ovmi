@@ -21,7 +21,11 @@ void RealModeCpu::write16(std::uint32_t a,std::uint16_t v){write8(a,static_cast<
 std::uint8_t RealModeCpu::fetch8(){auto v=read8(physical_address(r_.cs,r_.ip));++r_.ip;return v;}
 std::uint16_t RealModeCpu::fetch16(){auto lo=fetch8();return static_cast<std::uint16_t>(lo|(static_cast<std::uint16_t>(fetch8())<<8U));}
 std::uint16_t& RealModeCpu::reg16(unsigned i){switch(i&7U){case 0:return r_.ax;case 1:return r_.cx;case 2:return r_.dx;case 3:return r_.bx;case 4:return r_.sp;case 5:return r_.bp;case 6:return r_.si;default:return r_.di;}}
-std::uint8_t RealModeCpu::reg8(unsigned i)const{const auto v=reg16(i&3U);return static_cast<std::uint8_t>((i&4U)?v>>8U:v);}
+std::uint8_t RealModeCpu::reg8(unsigned i)const{
+ std::uint16_t v=0;
+ switch(i&3U){case 0:v=r_.ax;break;case 1:v=r_.cx;break;case 2:v=r_.dx;break;default:v=r_.bx;break;}
+ return static_cast<std::uint8_t>((i&4U)?v>>8U:v);
+}
 void RealModeCpu::set_reg8(unsigned i,std::uint8_t v){auto&t=reg16(i&3U);t=static_cast<std::uint16_t>((i&4U)?((t&0xFFU)|(static_cast<std::uint16_t>(v)<<8U)):((t&0xFF00U)|v));}
 std::uint16_t RealModeCpu::effective_offset(unsigned mod,unsigned rm){
  if(mod==3)throw std::runtime_error("No memory effective address");
