@@ -187,3 +187,14 @@ void test_ia32_ring3_software_int_dpl3_gate_roundtrip() {
        cpu.registers().eflags()!=0x202)
         throw std::runtime_error("Ring 3 IRET did not restore same-privilege state");
 }
+
+void test_ia32_ring3_cannot_execute_mov_cr() {
+    ovmi::Memory memory(0x4000); ovmi::Ia32ExecutionCore cpu(memory);
+    cpu.registers().set_gdtr({0x27,0x1000}); cpu.registers().set_control(0,1);
+    auto desc=[&](unsigned i,std::uint8_t access) { const auto a=0x1000U+i*8U; memory.write8(a,0xFF); memory.write8(a+1,0xFF); memory.write8(a+2,0); memory.write8(a+3,0); memory.write8(a+4,0); memory.write8(a+5,access); memory.write8(a+6,0xCF); memory.write8(a+7,0); };
+    desc(1,0x9A); desc(2,0x92); desc(3,0xFA); desc(4,0xF2);
+    if(!cpu.load_protected_segment(ovmi::Ia32Segment::CS,0x1B,3)||!cpu.load_protected_segment(ovmi::Ia32Segment::SS,0x23,3)) throw std::runtime_error(cpu.last_error());
+    memory.write8(0x100,0x0F); memory.write8(0x101,0x22); memory.write8(0x102,0xC0); cpu.registers().set_eip(0x100);
+    cpu.step();
+    if(cpu.last_error().find("MOV CR requires CPL 0")==std::string::npos) throw std::runtime_error("Ring 3 MOV CR was not rejected");
+}
