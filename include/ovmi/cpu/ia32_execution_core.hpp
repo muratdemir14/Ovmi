@@ -32,8 +32,8 @@ public:
             auto descriptor = read_ia32_gdt_descriptor(memory_, regs_.gdtr(), sel);
             if (!descriptor) throw std::runtime_error("Null TSS descriptor");
             const auto& d = *descriptor;
-            if (!d.system() || (d.type() != 9U && d.type() != 11U))
-                throw std::runtime_error("LTR requires an available or busy 32-bit TSS descriptor");
+            if (!d.system() || d.type() != 9U)
+                throw std::runtime_error("LTR requires an available 32-bit TSS descriptor");
             if (!d.present()) throw std::runtime_error("TSS descriptor is not present");
             if (d.limit < 0x67U) throw std::runtime_error("32-bit TSS limit is smaller than 0x67");
             if (!memory_.contains(d.base, 0x68U)) throw std::out_of_range("TSS body outside guest memory");
