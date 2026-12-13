@@ -109,17 +109,31 @@ public:
                     update_add_flags(old, imm, regs_.gpr(0));
                     return;
                 }
-                if (op == 0x89 || op == 0x8B) {
-                    const auto modrm = fetch8();
-                    const unsigned mod = modrm >> 6U;
-                    const unsigned reg = (modrm >> 3U) & 7U, rm = modrm & 7U;
-                    if (mod == 3U) {
-                        if (op == 0x89) regs_.set_gpr(rm, regs_.gpr(reg));
-                        else regs_.set_gpr(reg, regs_.gpr(rm));
+                if (op == 0x88 || op == 0x8A || op == 0x89 || op == 0x8B) {
+                    const auto modrm=fetch8();
+                    const unsigned mod=modrm>>6U, reg=(modrm>>3U)&7U, rm=modrm&7U;
+                    const bool byte_op=(op==0x88||op==0x8A);
+                    const unsigned width=byte_op?1U:(effective_operand32()?4U:2U);
+                    if(mod==3U) {
+                        if(byte_op) {
+                            if(op==0x88) regs_.set_gpr8(rm,regs_.gpr8(reg));
+                            else regs_.set_gpr8(reg,regs_.gpr8(rm));
+                        } else if(width==2U) {
+                            if(op==0x89) regs_.set_gpr16(rm,regs_.gpr16(reg));
+                            else regs_.set_gpr16(reg,regs_.gpr16(rm));
+                        } else {
+                            if(op==0x89) regs_.set_gpr(rm,regs_.gpr(reg));
+                            else regs_.set_gpr(reg,regs_.gpr(rm));
+                        }
                     } else {
-                        const auto linear = decode_modrm_address(modrm);
-                        if (op == 0x89) write_linear32(linear, regs_.gpr(reg));
-                        else regs_.set_gpr(reg, read_linear32(linear));
+                        const auto linear=decode_modrm_address(modrm,width);
+                        if(op==0x88||op==0x89) write_linear(linear,regs_.gpr(reg),width);
+                        else {
+                            const auto value=read_linear(linear,width);
+                            if(byte_op) regs_.set_gpr8(reg,static_cast<std::uint8_t>(value));
+                            else if(width==2U) regs_.set_gpr16(reg,static_cast<std::uint16_t>(value));
+                            else regs_.set_gpr(reg,value);
+                        }
                     }
                     return;
                 }
@@ -157,7 +171,7 @@ private:
     std::uint16_t fetch16() { const auto a=fetch8(); return static_cast<std::uint16_t>(a | (static_cast<std::uint16_t>(fetch8()) << 8U)); }
     std::uint32_t fetch32() { const auto a=fetch16(); return static_cast<std::uint32_t>(a) | (static_cast<std::uint32_t>(fetch16()) << 16U); }
 
-    std::uint32_t decode_modrm_address(std::uint8_t modrm) {
+    std::uint32_t decode_modrm_address(std::uint8_t modrm,unsigned width) {
         const unsigned mod=modrm>>6U, rm=modrm&7U;
         std::uint32_t offset=0; bool uses_stack_segment=false;
         if(rm==4U) {
@@ -171,22 +185,22 @@ private:
         else if(mod==2U) offset+=fetch32();
         const auto segment=uses_stack_segment?Ia32Segment::SS:Ia32Segment::DS;
         const auto& cache=protected_.cache(segment);
-        if(!cache.valid || offset>cache.limit || 3U>cache.limit-offset) throw std::out_of_range("Data segment limit violation");
+        if(!cache.valid || offset>cache.limit || (width-1U)>cache.limit-offset) throw std::out_of_range("Data segment limit violation");
         const std::uint64_t linear=static_cast<std::uint64_t>(cache.base)+offset;
         if(linear>0xFFFFFFFFULL) throw std::out_of_range("Linear address overflow");
         return static_cast<std::uint32_t>(linear);
     }
-    std::uint32_t read_linear32(std::uint32_t linear) {
+    std::uint32_t read_linear(std::uint32_t linear,unsigned width) {
         std::uint32_t value=0;
-        for(unsigned i=0;i<4;++i) {
+        for(unsigned i=0;i<width;++i) {
             const auto physical=paging_.translate(linear+i,false,current_cpl()==3U);
             if(!memory_.contains(physical,1)) throw std::out_of_range("Paged data read outside guest memory");
             value|=static_cast<std::uint32_t>(memory_.read8(physical))<<(i*8U);
         }
         return value;
     }
-    void write_linear32(std::uint32_t linear,std::uint32_t value) {
-        for(unsigned i=0;i<4;++i) {
+    void write_linear(std::uint32_t linear,std::uint32_t value,unsigned width) {
+        for(unsigned i=0;i<width;++i) {
             const auto physical=paging_.translate(linear+i,true,current_cpl()==3U);
             if(!memory_.contains(physical,1)) throw std::out_of_range("Paged data write outside guest memory");
             memory_.write8(physical,static_cast<std::uint8_t>(value>>(i*8U)));
