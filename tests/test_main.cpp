@@ -15,6 +15,7 @@ void test_ia32_idt_interrupt_and_iret_roundtrip();
 void test_ia32_exception_error_code_delivery();
 void test_ia32_task_register_loads_32bit_tss();
 void test_ia32_ring3_interrupt_stack_switch_and_iret();
+void test_ia32_ring3_software_int_respects_gate_dpl();
 void test_real_mode_group1_immediate_and_moffs();
 void test_memory_read_write();
 void test_memory_bounds();
@@ -39,6 +40,7 @@ int main() {
         test_ia32_exception_error_code_delivery();
         test_ia32_task_register_loads_32bit_tss();
         test_ia32_ring3_interrupt_stack_switch_and_iret();
+        test_ia32_ring3_software_int_respects_gate_dpl();
         test_real_mode_group1_immediate_and_moffs();
         test_memory_read_write();
         test_memory_bounds();
