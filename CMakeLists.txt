@@ -37,6 +37,7 @@ if(OVMI_BUILD_TESTS)
         tests/test_real_mode_cpu.cpp
         tests/test_ia32_registers.cpp
         tests/test_ia32_execution_core.cpp
+        tests/test_ia32_paging.cpp
         tests/test_memory.cpp
         tests/test_devices.cpp
         tests/test_storage.cpp
