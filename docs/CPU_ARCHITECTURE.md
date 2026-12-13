@@ -159,3 +159,13 @@ Scope: this closes only the privileged instructions currently implemented by the
 - Added tests for address translation, A/D bits, user access denial, write protection and fault state.
 
 Scope: this is a standalone translation unit. It is not yet wired into IA-32 instruction fetch, stack, or data-memory accesses; CPU-generated #PF delivery, CR0.PG/CR0.WP and CR3 instruction integration, TLB behavior, PSE/PAE and full reserved-bit rules remain future work.
+
+## Paging connected to IA-32 execution core (initial slice)
+
+- The IA-32 execution core now owns an `Ia32Paging32` instance and exposes it for machine setup/testing.
+- Instruction fetches pass through linear-to-physical translation when CR0.PG is enabled.
+- Stack reads and writes pass through paging with the current CPL and read/write intent, so user/supervisor and write permissions are checked for these accesses.
+- MOV CR support now includes CR3 writes and CR2/CR3 reads; CR0.PG is rejected unless CR0.PE is set, and CR0.WP updates the paging write-protect setting.
+- Translation faults raised during instruction fetch/stack access are routed to IDT vector 14 with the page-fault error code.
+
+Limitations: ordinary data-memory ModR/M instructions are not implemented in this execution subset, so there is no general data load/store path to translate yet. The current exception delivery path is an initial integration and does not yet model all fault-atomicity, nested-fault/double-fault, TLB, global-page, PSE, PAE or reserved-bit behaviors. CR2 is exposed by the paging unit; full architectural MOV-to-CR2 behavior is not implemented.
