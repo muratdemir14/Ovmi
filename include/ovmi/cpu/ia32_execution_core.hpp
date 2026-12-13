@@ -176,8 +176,22 @@ private:
         const auto m = fetch8();
         if ((m >> 6U) != 3U || ((m >> 3U) & 7U) != 0U) throw std::runtime_error("Only MOV to/from CR0 with a GPR is implemented");
         const unsigned gpr = m & 7U;
-        if (opcode == 0x22) protected_.set_cr0(regs_.gpr(gpr));
-        else regs_.set_gpr(gpr, regs_.control(0));
+        const unsigned control=(m>>3U)&7U;
+        if(control!=0U && control!=2U && control!=3U) throw std::runtime_error("Unsupported control register");
+        if(opcode==0x22) {
+            if(control==0U) {
+                const auto value=regs_.gpr(gpr);
+                if((value&(1U<<31U)) && !(value&1U)) throw std::runtime_error("CR0.PG requires CR0.PE");
+                protected_.set_cr0(value);
+                paging_.set_enabled((value&(1U<<31U))!=0);
+                paging_.set_write_protect((value&(1U<<16U))!=0);
+            } else if(control==3U) {
+                regs_.set_control(3,regs_.gpr(gpr));
+                paging_.set_cr3(regs_.gpr(gpr));
+            } else throw std::runtime_error("MOV to CR2 is not supported");
+        } else {
+            regs_.set_gpr(gpr,control==2U?paging_.cr2():control==3U?paging_.cr3():regs_.control(0));
+        }
     }
 
     void execute_far_jump() {
@@ -196,17 +210,17 @@ private:
         }
     }
 
-    std::uint32_t stack_linear(std::uint32_t offset, std::size_t length) const {
+    std::uint32_t stack_linear(std::uint32_t offset, std::size_t length, bool write) {
         const auto& ss=protected_.cache(Ia32Segment::SS);
         if (!ss.valid || offset > ss.limit || length-1U > ss.limit-offset) throw std::out_of_range("SS limit violation or invalid stack cache");
         const std::uint64_t address=static_cast<std::uint64_t>(ss.base)+offset;
         if (!memory_.contains(address,length)) throw std::out_of_range("Stack access outside guest memory");
-        const auto physical=paging_.translate(static_cast<std::uint32_t>(address),false,current_cpl()==3U);
+        const auto physical=paging_.translate(static_cast<std::uint32_t>(address),write,current_cpl()==3U);
         if (!memory_.contains(physical,length)) throw std::out_of_range("Paged stack access outside guest memory");
         return physical;
     }
-    void push32(std::uint32_t value) { auto sp=regs_.gpr(4)-4U; memory_.write32(stack_linear(sp,4),value); regs_.set_gpr(4,sp); }
-    std::uint32_t pop32() { auto sp=regs_.gpr(4); auto v=memory_.read32(stack_linear(sp,4)); regs_.set_gpr(4,sp+4U); return v; }
+    void push32(std::uint32_t value) { auto sp=regs_.gpr(4)-4U; memory_.write32(stack_linear(sp,4,true),value); regs_.set_gpr(4,sp); }
+    std::uint32_t pop32() { auto sp=regs_.gpr(4); auto v=memory_.read32(stack_linear(sp,4,false)); regs_.set_gpr(4,sp+4U); return v; }
     void enter_interrupt(std::uint8_t vector, std::optional<std::uint32_t> error_code, bool software_int) {
         if (!protected_.enabled()) throw std::runtime_error("Protected-mode IDT delivery requested while PE=0");
         const auto& idtr=regs_.idtr(); const std::uint32_t off=static_cast<std::uint32_t>(vector)*8U;
