@@ -104,3 +104,31 @@ void test_ia32_task_register_loads_32bit_tss() {
     if (memory.read8(descriptor+5)!=0x8B)
         throw std::runtime_error("LTR did not mark the TSS descriptor busy");
 }
+
+void test_ia32_ring3_interrupt_stack_switch_and_iret() {
+    ovmi::Memory memory(0x10000);
+    ovmi::Ia32ExecutionCore cpu(memory);
+    cpu.registers().set_gdtr({0x2F,0x1000}); cpu.registers().set_control(0,1);
+    auto desc=[&](unsigned i,std::uint32_t base,std::uint32_t limit,std::uint8_t access,std::uint8_t flags=4) {
+        const auto a=0x1000U+i*8U;
+        memory.write8(a,static_cast<std::uint8_t>(limit)); memory.write8(a+1,static_cast<std::uint8_t>(limit>>8U));
+        memory.write8(a+2,static_cast<std::uint8_t>(base)); memory.write8(a+3,static_cast<std::uint8_t>(base>>8U));
+        memory.write8(a+4,static_cast<std::uint8_t>(base>>16U)); memory.write8(a+5,access);
+        memory.write8(a+6,static_cast<std::uint8_t>(((limit>>16U)&15U)|(flags<<4U))); memory.write8(a+7,static_cast<std::uint8_t>(base>>24U));
+    };
+    desc(1,0,0xFFFFF,0x9A); desc(2,0,0xFFFFF,0x92);
+    desc(3,0,0xFFFFF,0xFA); desc(4,0,0xFFFFF,0xF2); desc(5,0x3000,0x67,0x89,0);
+    memory.write32(0x3004,0x7000); memory.write32(0x3008,0x10);
+    if(!cpu.load_protected_segment(ovmi::Ia32Segment::CS,0x1B,3)||!cpu.load_protected_segment(ovmi::Ia32Segment::SS,0x23,3)) throw std::runtime_error(cpu.last_error());
+    if(!cpu.load_task_register(0x28)) throw std::runtime_error(cpu.last_error());
+    cpu.registers().set_gpr(4,0x9000); cpu.registers().set_eip(0x456); cpu.registers().set_eflags(0x202);
+    const std::uint32_t gate=0x2000+0x20*8;
+    memory.write8(gate,0); memory.write8(gate+1,3); memory.write8(gate+2,8); memory.write8(gate+3,0);
+    memory.write8(gate+4,0); memory.write8(gate+5,0xEE); memory.write8(gate+6,0); memory.write8(gate+7,0);
+    cpu.registers().set_idtr({0x20*8+7,0x2000});
+    if(!cpu.deliver_interrupt(0x20)) throw std::runtime_error(cpu.last_error());
+    if((cpu.registers().segment(ovmi::Ia32Segment::CS)&3U)!=0||cpu.registers().gpr(4)!=0x6FEC||cpu.registers().eip()!=0x300) throw std::runtime_error("Ring 3 to Ring 0 stack switch failed");
+    if(memory.read32(0x6FEC)!=0x456||memory.read32(0x6FF0)!=0x1B||memory.read32(0x6FF4)!=0x202||memory.read32(0x6FF8)!=0x9000||memory.read32(0x6FFC)!=0x23) throw std::runtime_error("Privilege transition frame layout incorrect");
+    if(!cpu.return_from_interrupt()) throw std::runtime_error(cpu.last_error());
+    if((cpu.registers().segment(ovmi::Ia32Segment::CS)&3U)!=3||cpu.registers().segment(ovmi::Ia32Segment::SS)!=0x23||cpu.registers().gpr(4)!=0x9000||cpu.registers().eip()!=0x456) throw std::runtime_error("IRET did not restore Ring 3 state");
+}
