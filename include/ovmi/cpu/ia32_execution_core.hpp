@@ -18,6 +18,9 @@ public:
     bool halted() const noexcept { return halted_; }
     const std::string& last_error() const noexcept { return error_; }
     const Ia32SegmentCache& segment_cache(Ia32Segment s) const noexcept { return protected_.cache(s); }
+    bool load_protected_segment(Ia32Segment s, std::uint16_t selector, unsigned cpl=0) { return protected_.load_segment(s, selector, cpl); }
+    bool deliver_interrupt(std::uint8_t vector) { try { enter_interrupt(vector); error_.clear(); return true; } catch (const std::exception& e) { error_=e.what(); return false; } }
+    bool return_from_interrupt() { try { execute_iret(); error_.clear(); return true; } catch (const std::exception& e) { error_=e.what(); return false; } }
 
     void reset_real_mode(std::uint16_t cs = 0, std::uint16_t ip = 0x7C00) noexcept {
         regs_.reset();
@@ -36,6 +39,8 @@ public:
             if (op == 0x66) { operand32_ = true; op = fetch8(); }
             if (op == 0x90) return;
             if (op == 0xF4) { halted_ = true; return; }
+            if (op == 0xCF) { execute_iret(); return; }
+            if (op == 0xCD) { enter_interrupt(fetch8()); return; }
 
             if (op == 0x0F) {
                 const auto second = fetch8();
@@ -158,6 +163,39 @@ private:
         }
     }
 
+    std::uint32_t stack_linear(std::uint32_t offset, std::size_t length) const {
+        const auto& ss=protected_.cache(Ia32Segment::SS);
+        if (!ss.valid || offset > ss.limit || length-1U > ss.limit-offset) throw std::out_of_range("SS limit violation or invalid stack cache");
+        const std::uint64_t address=static_cast<std::uint64_t>(ss.base)+offset;
+        if (!memory_.contains(address,length)) throw std::out_of_range("Stack access outside guest memory");
+        return static_cast<std::uint32_t>(address);
+    }
+    void push32(std::uint32_t value) { auto sp=regs_.gpr(4)-4U; memory_.write32(stack_linear(sp,4),value); regs_.set_gpr(4,sp); }
+    std::uint32_t pop32() { auto sp=regs_.gpr(4); auto v=memory_.read32(stack_linear(sp,4)); regs_.set_gpr(4,sp+4U); return v; }
+    void enter_interrupt(std::uint8_t vector) {
+        if (!protected_.enabled()) throw std::runtime_error("Protected-mode IDT delivery requested while PE=0");
+        const auto& idtr=regs_.idtr(); const std::uint32_t off=static_cast<std::uint32_t>(vector)*8U;
+        if (off+7U>idtr.limit) throw std::out_of_range("IDT vector exceeds IDTR limit");
+        const std::uint64_t a=static_cast<std::uint64_t>(idtr.base)+off;
+        if (!memory_.contains(a,8)) throw std::out_of_range("IDT gate outside guest memory");
+        const std::uint16_t offset_low=static_cast<std::uint16_t>(memory_.read8(a)|(static_cast<std::uint16_t>(memory_.read8(a+1))<<8U));
+        const std::uint16_t selector=static_cast<std::uint16_t>(memory_.read8(a+2)|(static_cast<std::uint16_t>(memory_.read8(a+3))<<8U));
+        const std::uint8_t access=memory_.read8(a+5); const std::uint16_t offset_high=static_cast<std::uint16_t>(memory_.read8(a+6)|(static_cast<std::uint16_t>(memory_.read8(a+7))<<8U));
+        const unsigned gate_type=access&0x0FU;
+        if ((access&0x80U)==0 || (access&0x10U)!=0 || (gate_type!=0x0EU && gate_type!=0x0FU)) throw std::runtime_error("IDT entry is not a present 32-bit interrupt/trap gate");
+        const std::uint32_t target=static_cast<std::uint32_t>(offset_low)|(static_cast<std::uint32_t>(offset_high)<<16U);
+        push32(regs_.eflags()); push32(regs_.segment(Ia32Segment::CS)); push32(regs_.eip());
+        if (!protected_.load_segment(Ia32Segment::CS,selector,current_cpl())) throw std::runtime_error(protected_.last_error());
+        if (target>protected_.cache(Ia32Segment::CS).limit) throw std::out_of_range("IDT handler exceeds CS limit");
+        regs_.set_eip(target); if (gate_type==0x0EU) regs_.set_eflags(regs_.eflags()&~(1U<<9U));
+    }
+    void execute_iret() {
+        if (!protected_.enabled()) throw std::runtime_error("IA-32 IRET currently requires Protected Mode");
+        const auto new_eip=pop32(); const auto new_cs=static_cast<std::uint16_t>(pop32()); const auto new_flags=pop32();
+        if (!protected_.load_segment(Ia32Segment::CS,new_cs,current_cpl())) throw std::runtime_error(protected_.last_error());
+        if (new_eip>protected_.cache(Ia32Segment::CS).limit) throw std::out_of_range("IRET target exceeds CS limit");
+        regs_.set_eip(new_eip); regs_.set_eflags(new_flags);
+    }
     unsigned current_cpl() const noexcept { return regs_.segment(Ia32Segment::CS) & 3U; }
     bool code_default32() const noexcept { return protected_.cache(Ia32Segment::CS).valid && ((protected_.cache(Ia32Segment::CS).flags & 4U) != 0U); }
     void update_add_flags(std::uint32_t a, std::uint32_t b, std::uint32_t result) noexcept {
