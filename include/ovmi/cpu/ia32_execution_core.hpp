@@ -1,5 +1,6 @@
 #pragma once
 #include "ovmi/cpu/ia32_registers.hpp"
+#include "ovmi/cpu/ia32_paging.hpp"
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
@@ -11,7 +12,7 @@ namespace ovmi {
 // It deliberately implements a documented instruction subset, not a full x86 CPU.
 class Ia32ExecutionCore {
 public:
-    explicit Ia32ExecutionCore(Memory& memory) : memory_(memory), protected_(regs_, memory_) {}
+    explicit Ia32ExecutionCore(Memory& memory) : memory_(memory), protected_(regs_, memory_), paging_(memory) {}
 
     Ia32RegisterFile& registers() noexcept { return regs_; }
     const Ia32RegisterFile& registers() const noexcept { return regs_; }
@@ -141,7 +142,6 @@ private:
         } else {
             address = (static_cast<std::uint64_t>(cs) << 4U) + (regs_.eip() & 0xFFFFU);
         }
-        if (!memory_.contains(address, 1)) throw std::out_of_range("Instruction fetch outside guest memory");
         const auto physical = paging_.translate(static_cast<std::uint32_t>(address), false, current_cpl()==3U);
         if (!memory_.contains(physical,1)) throw std::out_of_range("Paged instruction fetch outside guest memory");
         const auto value = memory_.read8(physical);
@@ -177,7 +177,7 @@ private:
     void execute_control_move(std::uint8_t opcode) {
         if(protected_.enabled() && current_cpl()!=0U) throw std::runtime_error("MOV CR requires CPL 0");
         const auto m = fetch8();
-        if ((m >> 6U) != 3U || ((m >> 3U) & 7U) != 0U) throw std::runtime_error("Only MOV to/from CR0 with a GPR is implemented");
+        if ((m >> 6U) != 3U) throw std::runtime_error("MOV CR requires a GPR operand");
         const unsigned gpr = m & 7U;
         const unsigned control=(m>>3U)&7U;
         if(control!=0U && control!=2U && control!=3U) throw std::runtime_error("Unsupported control register");
@@ -292,6 +292,7 @@ private:
     Memory& memory_;
     Ia32RegisterFile regs_{};
     Ia32ProtectedMode protected_;
+    Ia32Paging32 paging_;
     std::uint16_t tr_selector_ = 0;
     std::uint32_t tr_base_ = 0, tr_limit_ = 0;
     bool halted_ = false;
